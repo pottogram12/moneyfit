@@ -2,7 +2,7 @@
 const fs=require('fs'),vm=require('vm');
 const path=require('path');const D=path.join(process.env.APP||path.join(__dirname,'..'),'js')+'/';const OUT=process.env.OUT||path.join(require('os').tmpdir(),'moneyfit-sim');fs.mkdirSync(OUT,{recursive:true});process.env.TZ='Asia/Seoul';
 const [,, a0,a1]=process.argv; const START='2027-01-01', END='2036-12-31';
-const src=['util','holiday','term','store','icons','charts','xlsx','app','forms'].map(f=>fs.readFileSync(D+f+'.js','utf8')).join('\n;\n')+'\n;Store.load(); S=Store.get();'
+const src=['util','holiday','term','store','icons','charts','xlsx','gdrive','app','forms'].map(f=>fs.readFileSync(D+f+'.js','utf8')).join('\n;\n')+'\n;Store.load(); S=Store.get();'
  +'\n;globalThis.X={U,Store,App,XLSX,PAGES,TABS,periodRange,buildExportRows,autoMature,setS:()=>{S=Store.get()}};';
 const script=new vm.Script(src);
 function rng(seed){let s=seed>>>0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
