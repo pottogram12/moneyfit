@@ -1,0 +1,17 @@
+{
+  "name": "머니핏",
+  "short_name": "머니핏",
+  "description": "지출·수입 기록부터 예산, 총자산까지 한곳에서 보는 가계부",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5E8D0",
+  "theme_color": "#F5E8D0",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
