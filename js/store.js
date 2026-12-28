@@ -85,6 +85,7 @@ const Store = (() => {
     for (const k of Object.keys(b)) if (d[k] === undefined || (d[k] === null && b[k] !== null)) d[k] = b[k];
     d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
     if (!d.rates.KRW) d.rates.KRW = 1;
+    delete d.books;                    // 장부 목록은 기록 안에 두지 않는다
     if (!['m', 'l', 'xl'].includes(d.settings.fs)) d.settings.fs = 'm';
     d.accounts.forEach(a => { if (a.term) a.term = Term.clean(a.term); });
     d.version = 2;
@@ -98,6 +99,22 @@ const Store = (() => {
   let backend = 'ls', idb = null, rev = 0, channel = null, notice = null, snapInfo = null;
   let dirty = false, writing = null, lastError = null, saveTimer = null;
   let touched = new Set(), removed = new Set(), metaDirty = false, replaceAll = false;
+
+  /* ===== 장부 =====
+     장부마다 계좌·기록·카테고리·예산을 통째로 나눠 둔다. 처음 쓰던 장부는 'db' 자리에 그대로 있고, 나머지는 'db:번호' 자리에 따로 저장한다.
+     books가 null이면 장부를 나눈 적이 없는 것이고, 2.0과 똑같이 움직인다 */
+  const SHARED = ['fs', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
+  let book = 'main', books = null, others = {}, foreign = [], wipe = false, quiet = false;
+  const dbKey = id => (id === 'main' ? 'db' : 'db:' + id), metaKey = id => (id === 'main' ? 'meta' : 'meta:' + id);
+  const pickShared = s => Object.fromEntries(SHARED.map(k => [k, s[k]]));
+  const okId = x => /^[\w.:-]{1,80}$/.test(String(x));
+  function cleanBooks(b) {
+    if (!b || !Array.isArray(b.list)) return null;
+    const list = b.list.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || '장부').slice(0, 20), at: x.at || null })); if (!list.length) return null;
+    return { v: 1, active: list.some(x => x.id === b.active) ? b.active : list[0].id, list, shared: b.shared || {} };
+  }
+  function applyShared() { if (books && db) SHARED.forEach(k => { if (books.shared[k] !== undefined) db.settings[k] = books.shared[k]; }); }
+  function swap(id, d, r) { book = id; db = normalize(d); rev = r; touched = new Set(); removed = new Set(); metaDirty = replaceAll = false; applyShared(); invalidate(); }
 
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -139,12 +156,12 @@ const Store = (() => {
   async function load() {
     if (typeof indexedDB === 'undefined' || !indexedDB) { loadLS(); return; }
     try {
-      const [meta, stored, info, snap] = await idbGet(['meta', 'db', 'info', 'snapshot']);
-      backend = 'idb'; rev = (meta && meta.rev) || 0;
-      snapInfo = snap ? { at: snap.at, count: snap.db.txs.length } : null;
-      const raw = lsGet(KEY); let legacy = null;
+      const [meta, stored, info, snap, bk] = await idbGet(['meta', 'db', 'info', 'snapshot', 'books']);
+      backend = 'idb'; rev = (meta && meta.rev) || 0; books = cleanBooks(bk);
+      snapInfo = snap ? { at: snap.at, count: snapCount(snap) } : null;
+      const noMain = !!books && !books.list.some(x => x.id === 'main'), raw = noMain ? null : lsGet(KEY); let legacy = null;
       if (raw) { try { legacy = JSON.parse(raw); } catch (e) { lsSet(BROKEN, raw); lsDel(KEY); notice = 'broken'; } }
-      if (stored) {
+      if (noMain) { /* 처음 장부를 지웠다. 아래에서 남은 장부를 연다 */ } else if (stored) {
         db = normalize(stored); invalidate();
         if (legacy) {     // 옮긴 뒤에도 1.0 화면이 켜져 있었다면 그때 쓴 기록만 더한다
           const have = new Set(db.txs.map(t => t.id)), since = (info && info.migratedAt) || 0;
@@ -164,6 +181,8 @@ const Store = (() => {
         else db = blank();
         invalidate();
       }
+      if (books && (noMain || books.active !== 'main')) { const id = books.active, [m, d] = await idbGet([metaKey(id), dbKey(id)]); swap(id, d || blank(), (m && m.rev) || 0); }
+      applyShared();
       if (typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel('moneyfit');
         channel.onmessage = () => { sync(); };
@@ -185,27 +204,44 @@ const Store = (() => {
     return { ...base, accounts: mix(theirs.accounts, mine.accounts), txs: mix(theirs.txs, mine.txs) };
   }
   async function writeOnce() {
-    const d = await conn();
+    const d = await conn(), jobs = foreign, clean = wipe, done = {}; foreign = []; wipe = false;
     return new Promise((res, rej) => {
-      const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv');
+      const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv'), kD = dbKey(book), kM = metaKey(book);
+      const shared = books && (metaDirty || replaceAll) ? pickShared(db.settings) : null;
       let next = 0, merged = false;
-      const put = cur => { next = Math.max(cur, rev) + 1; os.put(db, 'db'); os.put({ rev: next, savedAt: Date.now() }, 'meta'); touched = new Set(); removed = new Set(); metaDirty = false; replaceAll = false; };
+      const put = cur => { next = Math.max(cur, rev) + 1; os.put(db, kD); os.put({ rev: next, savedAt: Date.now() }, kM); touched = new Set(); removed = new Set(); metaDirty = false; replaceAll = false;
+        if (clean) { const r = os.getAllKeys(); r.onsuccess = () => r.result.forEach(k => { if (k !== kD && k !== kM && /^(books|snapshot|(db|meta)(:.*)?)$/.test(k)) os.delete(k); }); }
+        else if (shared) { const r = os.get('books'); r.onsuccess = () => { if (r.result) os.put({ ...r.result, shared }, 'books'); }; }
+        runJobs(os, clean ? [] : jobs, done); };
       const undo = { touched, removed, metaDirty, replaceAll };
-      const g = os.get('meta');
+      const g = os.get(kM);
       g.onsuccess = () => {
         const cur = (g.result && g.result.rev) || 0;
         if (cur === rev) { put(cur); return; }
-        const q = os.get('db');
+        const q = os.get(kD);
         q.onsuccess = () => { if (q.result) { db = merge(q.result, db); merged = true; invalidate(); } put(cur); };
       };
-      t.oncomplete = () => { rev = next; if (channel) channel.postMessage(rev); if (merged) externals.forEach(f => f()); res(); };
+      t.oncomplete = () => { rev = next; if (shared && books) books.shared = shared; Object.assign(others, done); if (channel) channel.postMessage(rev); if (merged) externals.forEach(f => f()); res(); };
       t.onerror = t.onabort = () => {
         undo.touched.forEach(x => touched.add(x)); undo.removed.forEach(x => removed.add(x));
-        metaDirty = metaDirty || undo.metaDirty; replaceAll = replaceAll || undo.replaceAll;
+        metaDirty = metaDirty || undo.metaDirty; replaceAll = replaceAll || undo.replaceAll; foreign = jobs.concat(foreign); wipe = wipe || clean;
         rej(t.error || new Error('저장 실패'));
       };
     });
   }
+  // 다른 장부에 할 일을 같은 저장 안에서 처리한다. 하나라도 실패하면 이 장부의 변경까지 함께 되돌아간다
+  function runJobs(os, jobs, done) {
+    const by = new Map(); jobs.forEach(j => { if (!by.has(j.id)) by.set(j.id, []); by.get(j.id).push(j.fn); });
+    by.forEach((fns, id) => {
+      const g = os.get(dbKey(id));
+      g.onsuccess = () => {
+        if (!g.result) return;                       // 그 사이 지운 장부
+        const x = normalize(g.result); fns.forEach(f => f(x)); os.put(x, dbKey(id)); done[id] = x;
+        const m = os.get(metaKey(id)); m.onsuccess = () => { os.put({ rev: ((m.result && m.result.rev) || 0) + 1, savedAt: Date.now() }, metaKey(id)); };
+      };
+    });
+  }
+  const later = (id, fn) => { if (id !== book) foreign.push({ id, fn }); };
   async function drain() {
     while (dirty) {
       dirty = false;
@@ -228,7 +264,7 @@ const Store = (() => {
     return writing;
   }
   function put(immediate) {
-    invalidate();
+    invalidate(); if (quiet) return;
     if (backend === 'ls' && !immediate) { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(writeLS, 0); }
     else commit().catch(() => {});
     listeners.forEach(f => f());
@@ -242,12 +278,113 @@ const Store = (() => {
   async function sync() {
     if (backend !== 'idb' || dirty || writing) return;
     try {
-      const [meta] = await idbGet(['meta']);
-      if (!meta || meta.rev === rev || dirty || writing) return;
-      const [m2, d2] = await idbGet(['meta', 'db']);
-      if (dirty || writing || !d2) return;
-      db = normalize(d2); rev = m2.rev; invalidate(); externals.forEach(f => f());
+      const [meta, bk] = await idbGet([metaKey(book), 'books']); if (dirty || writing) return;
+      const b2 = cleanBooks(bk), moved = JSON.stringify(b2 && [b2.list, b2.shared]) !== JSON.stringify(books && [books.list, books.shared]);
+      if (moved) { books = b2 && { ...b2, active: b2.list.some(x => x.id === book) ? book : b2.active }; }
+      const id = !books ? 'main' : books.list.some(x => x.id === book) ? book : books.active;     // 보던 장부를 다른 창에서 지웠으면 남은 장부를 연다
+      if (id !== book || (meta && meta.rev !== rev)) {
+        const [m2, d2] = await idbGet([metaKey(id), dbKey(id)]);
+        if (dirty || writing || !d2) return;
+        swap(id, d2, (m2 && m2.rev) || 0);
+      } else if (!moved) { await refreshOthers(); return; }
+      applyShared(); await refreshOthers(); externals.forEach(f => f());
     } catch (e) { idb = null; }
+  }
+
+  /* ----- 장부 열기·만들기·지우기 ----- */
+  const bookList = () => (books ? books.list : [{ id: 'main', name: '개인' }]);
+  const bookOf = id => bookList().find(x => x.id === id) || null;
+  async function refreshOthers() {
+    const ids = bookList().map(x => x.id).filter(x => x !== book); if (!ids.length || backend !== 'idb') { others = {}; return; }
+    const ds = await idbGet(ids.map(dbKey)), o = {}; ids.forEach((id, i) => { if (ds[i]) o[id] = normalize(ds[i]); }); others = o;
+  }
+  // 'books' 자리를 읽고 고쳐 쓴다. fn(books, os)에서 장부 자체도 함께 쓰거나 지울 수 있다
+  async function editBooks(fn) {
+    const d = await conn();
+    return new Promise((res, rej) => {
+      const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv'), g = os.get('books'); let next = null;
+      g.onsuccess = () => { next = cleanBooks(g.result) || { v: 1, active: book, list: [{ id: book, name: '개인', at: U.today() }], shared: pickShared(db.settings) }; fn(next, os); os.put(next, 'books'); };
+      t.oncomplete = () => { books = next; if (channel) channel.postMessage('books'); res(); }; t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패'));
+    });
+  }
+  async function openBook(id) {
+    if (id === book) return;
+    let m, d; do { await flush(); [m, d] = await idbGet([metaKey(id), dbKey(id)]); } while (dirty || writing);      // 앞 장부가 다 저장된 뒤에만 바꾼다
+    if (!d) throw new Error('없는 장부');
+    swap(id, d, (m && m.rev) || 0); await editBooks(b => { b.active = id; }); await refreshOthers();
+  }
+  async function createBook({ name, categories, wood, first, data }) {
+    await flush();
+    const id = U.uid('b'), d = data || blank(); if (categories) d.categories = categories.map(c => ({ ...c }));
+    if (!data) { d.rates = { ...db.rates }; d.rateHistory = db.rateHistory.map(h => ({ ...h })); }
+    d.settings = { ...d.settings, ...pickShared(db.settings), ...(wood ? { wood } : {}) };
+    await editBooks((b, os) => { const me = b.list.find(x => x.id === book); if (first && me) me.name = first; b.list.push({ id, name, at: U.today() }); os.put(d, dbKey(id)); os.put({ rev: 1, savedAt: Date.now() }, metaKey(id)); });
+    await openBook(id); return id;
+  }
+  const renameBook = (id, name) => editBooks(b => { const x = b.list.find(y => y.id === id); if (x) x.name = name; });
+  async function removeBook(id) {
+    const left = bookList().filter(x => x.id !== id); if (!left.length) throw new Error('마지막 장부');
+    if (id === book) await openBook(left[0].id);
+    await editBooks((b, os) => { b.list = b.list.filter(x => x.id !== id); os.delete(dbKey(id)); os.delete(metaKey(id)); }); await refreshOthers();
+  }
+  // 잠깐 다른 장부를 펼쳐 계산한다. 저장은 하지 않는다
+  function withBook(d, fn) {
+    const k = [db, touched, removed, metaDirty, quiet]; db = d; touched = new Set(); removed = new Set(); quiet = true; invalidate();
+    try { return fn(); } finally { [db, touched, removed, metaDirty, quiet] = k; invalidate(); }
+  }
+  // 열지 않은 장부를 고친다 (밀린 고정 지출, 나무 색)
+  function tend(id, fn) { later(id, d => withBook(d, () => fn(d))); return commit(); }
+
+  /* ----- 장부 사이의 이동 -----
+     양쪽 장부에 kind 'move' 기록이 하나씩 생기고 peer로 서로를 가리킨다. amount는 나간 돈이면 음수. 수입·지출이 아니다 */
+  function sendTo(to, acctId, p) {
+    const a = account(p.accountId), od = others[to], b = od && od.accounts.find(x => x.id === acctId); if (!a || !b) return null;
+    const id = U.uid('t'), id2 = U.uid('t'), at = Date.now(), inAmt = p.toAmount != null ? p.toAmount : p.amount, r2 = b.currency === 'KRW' ? 1 : b.currency === a.currency ? p.rate : (od.rates[b.currency] || rate(b.currency) || 1);
+    const twin = { id: id2, date: p.date, kind: 'move', amount: inAmt, currency: b.currency, rate: r2, krw: inAmt * r2, accountId: b.id, toAccountId: null, toAmount: null, categoryId: null, memo: p.memo || '', createdAt: at, peer: { book, name: bookOf(book).name, acct: a.id, acctName: a.name, tx: id } };
+    later(to, d => { d.txs.push({ ...twin }); });
+    return addTx({ id, date: p.date, kind: 'move', amount: -p.amount, currency: a.currency, rate: p.rate, accountId: a.id, memo: p.memo || '', createdAt: at, ...(p.seq != null ? { seq: p.seq } : {}), peer: { book: to, name: bookOf(to).name, acct: b.id, acctName: b.name, tx: id2 } });
+  }
+  // 한쪽을 고치면 반대쪽도 함께 고친다. mine, theirs는 부호 없는 금액
+  function updateMove(id, { date, mine, theirs, memo }) {
+    const t = tx(id); if (!t || !t.peer) return; const s = t.amount < 0 ? -1 : 1, p = t.peer;
+    later(p.book, d => { const x = d.txs.find(y => y.id === p.tx); if (x) { x.date = date; x.memo = memo; x.amount = -s * theirs; x.krw = x.amount * (x.rate || 1); } });
+    updateTx(id, { date, memo, amount: s * mine });
+  }
+  const twinOf = t => { const d = t.peer && others[t.peer.book]; return (d && d.txs.find(x => x.id === t.peer.tx)) || null; };
+  // 계좌를 기록과 함께 다른 장부로 옮긴다. 남는 계좌와 주고받은 이체는 장부 사이의 이동으로 바꾼다
+  function moveAccount(id, to) {
+    const a = account(id), here = bookOf(book), there = bookOf(to); if (!a || !there || to === book) return null;
+    const gone = new Set(), carry = [], back = [], rt = (c, t) => (c === t.currency ? t.rate : rateAt(c, t.date)) || 1;
+    db.txs.forEach(t => {
+      const src = t.accountId === id, dst = t.toAccountId === id; if (!src && !dst) return;
+      const o = t.kind === 'transfer' && src !== dst ? account(src ? t.toAccountId : t.accountId) : null;
+      if (o) {
+        const out = -t.amount, into = t.toAmount != null ? t.toAmount : t.amount, id2 = t.id + '.m', mine = src ? into : out, his = src ? out : into, r1 = rt(o.currency, t), r2 = rt(a.currency, t);
+        carry.push({ ...t, id: id2, rid: undefined, kind: 'move', accountId: a.id, toAccountId: null, toAmount: null, categoryId: null, amount: his, currency: a.currency, rate: r2, krw: his * r2, peer: { book, name: here.name, acct: o.id, acctName: o.name, tx: t.id } });
+        Object.assign(t, { kind: 'move', accountId: o.id, toAccountId: null, toAmount: null, categoryId: null, amount: mine, currency: o.currency, rate: r1, krw: mine * r1, peer: { book: to, name: there.name, acct: a.id, acctName: a.name, tx: id2 } }); touched.add(t.id);
+        return;
+      }
+      gone.add(t.id);
+      if (t.kind === 'move' && t.peer && t.peer.book === to) { back.push(t); return; }           // 옮긴 곳과 주고받은 돈은 그 장부 안의 이체가 된다
+      if (t.kind === 'move' && t.peer) later(t.peer.book, d => { const x = d.txs.find(y => y.id === t.peer.tx); if (x && x.peer) x.peer = { ...x.peer, book: to, name: there.name }; });
+      carry.push(t);
+    });
+    const rules = db.recurring.filter(r => r.kind !== 'transfer' && r.accountId === id), cut = db.recurring.filter(r => r.kind === 'transfer' && (r.accountId === id || r.toAccountId === id)), used = new Set([...carry, ...rules].map(x => x.categoryId)), cats = db.categories.filter(c => used.has(c.id));
+    const acc = { ...a }, hist = db.rateHistory.filter(h => h.code === a.currency), now = db.rates[a.currency]; if (acc.term) acc.term = { ...acc.term, to: null, auto: false };
+    later(to, d => {
+      cats.forEach(c => { if (!d.categories.some(x => x.id === c.id)) d.categories.push({ ...c }); });
+      if (a.currency !== 'KRW' && !d.rates[a.currency]) { if (now) d.rates[a.currency] = now; hist.forEach(h => d.rateHistory.push({ ...h })); }
+      d.accounts.push({ ...acc, order: d.accounts.length }); rules.forEach(r => d.recurring.push({ ...r })); carry.forEach(t => d.txs.push({ ...t }));
+      back.forEach(t => {
+        const i = d.txs.findIndex(x => x.id === t.peer.tx); if (i < 0) { d.txs.push({ ...t }); return; }
+        const p = d.txs[i], [o, n] = t.amount < 0 ? [t, p] : [p, t], same = o.currency === n.currency;
+        d.txs[i] = { ...o, id: p.id, kind: 'transfer', accountId: o.accountId, toAccountId: n.accountId, amount: Math.abs(o.amount), toAmount: same && Math.abs(o.amount) === Math.abs(n.amount) ? null : Math.abs(n.amount), krw: Math.abs(o.krw), peer: undefined };
+      });
+    });
+    db.accounts.forEach(x => { if (x.term && x.term.to === id) { x.term = { ...x.term, to: null, auto: false }; touched.add(x.id); } });
+    db.txs = db.txs.filter(t => !gone.has(t.id)); gone.forEach(x => removed.add(x)); removed.add(id); db.accounts = db.accounts.filter(x => x.id !== id);
+    if (rules.length || cut.length) { db.recurring = db.recurring.filter(r => !rules.includes(r) && !cut.includes(r)); metaDirty = true; }
+    put(true); return { count: gone.size, cut: cut.length };
   }
 
   const onChange = f => listeners.push(f);
@@ -276,6 +413,10 @@ const Store = (() => {
     const i = db.rateHistory.findIndex(h => h.code === code && h.date === d);
     if (i >= 0) db.rateHistory[i].rate = value; else db.rateHistory.push({ date: d, code, rate: value });
     db.rates._updatedAt = d;
+    if (!quiet) bookList().forEach(x => later(x.id, o => {
+      if (!o.rates[code] && !o.accounts.some(a => a.currency === code)) return;
+      o.rates[code] = value; o.rates._updatedAt = d; const h = o.rateHistory.find(y => y.code === code && y.date === d); if (h) h.rate = value; else o.rateHistory.push({ date: d, code, rate: value });
+    }));
     save();
   }
   function ratesUpdatedAt() {
@@ -335,7 +476,7 @@ const Store = (() => {
     t.krw = t.amount * (t.rate || 1);
     touched.add(id); put();
   }
-  function removeTx(id) { db.txs = db.txs.filter(t => t.id !== id); removed.add(id); put(); }
+  function removeTx(id) { const old = tx(id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); put(); }
   const tx = id => db.txs.find(t => t.id === id);
 
   /* ===== 잔액 계산 (기초잔액 + 거래 재생) ===== */
@@ -368,7 +509,8 @@ const Store = (() => {
       if (s) { s.bal -= t.amount; s.basis -= t.amount; }
       const d = state[t.toAccountId], to = (t.toAmount != null ? t.toAmount : t.amount);
       if (d) { d.bal += to; d.basis += to; }
-    } else if (t.kind === 'sell') { if (s) s.sold = (s.sold || 0) + t.amount; }     // 판 돈은 계좌에 남는다. 이익·손실만 센다
+    } else if (t.kind === 'move') { if (s) { s.bal += t.amount; s.basis += t.amount; } }
+    else if (t.kind === 'sell') { if (s) s.sold = (s.sold || 0) + t.amount; }     // 판 돈은 계좌에 남는다. 이익·손실만 센다
     else if (s) {
       const before = s.bal;
       // 돈이 들어온 적 없는 계좌의 첫 평가금액은 '원래 있던 돈'이다. 손익이 아니라 원금으로 본다
@@ -458,7 +600,7 @@ const Store = (() => {
   }
   // 기간 중 자산이 바뀐 이유 (원화): 평가손익 · 환차손익 · 잔액 맞추기 · 새로 등록한 계좌
   function breakdown(from, to) {
-    const out = { valuation: 0, fx: 0, adjust: 0, opening: 0 };
+    const out = { valuation: 0, fx: 0, adjust: 0, opening: 0, move: 0 };
     const counted = a => a && a.include !== false;
     const state = balancesAt(U.addDays(from, -1));
     const ev = [];                                             // 같은 날에는 환율 → 새 계좌 → 거래 순서
@@ -482,6 +624,7 @@ const Store = (() => {
       const t = list[j];
       while (i < ev.length && ev[i].d <= t.date) step(ev[i++]);
       const before = apply(state, t);
+      if (t.kind === 'move') { const m = account(t.accountId); if (counted(m)) out.move += t.amount * rateAt(m.currency, t.date); }
       const a = before !== null && account(t.accountId);
       if (counted(a)) out[before.first ? 'opening' : t.kind] += (t.amount - before.before) * rateAt(a.currency, t.date);
     }
@@ -576,29 +719,61 @@ const Store = (() => {
 
   /* ===== 백업 ===== */
   function exportJSON() { return JSON.stringify(db, null, 1); }
-  // 백업 파일을 읽어 검사만 한다. 현재 기록은 건드리지 않는다
-  function parseBackup(text) {
-    const d = JSON.parse(text);
-    const id = x => x && /^[\w.:-]{1,80}$/.test(String(x.id));
-    const ok = d && Array.isArray(d.accounts) && Array.isArray(d.txs)
-      && d.accounts.every(id) && (d.categories || []).every(id) && d.txs.every(t => id(t) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number' && isFinite(t.amount));
-    if (!ok) throw new Error('형식이 올바르지 않습니다');
-    return normalize(d);
+  // 모든 장부를 한 파일에 담는다. 첫 장부는 예전과 같은 자리에 두어서 2.0에서도 그 장부는 읽을 수 있다
+  async function exportAll() {
+    if (!books) return exportJSON();
+    try { await flush(); await refreshOthers(); } catch (e) { /* 저장이 안 되는 상황이면 지금 들고 있는 내용이라도 담는다 */ }
+    const list = books.list, data = Object.fromEntries(list.map(x => [x.id, x.id === book ? db : others[x.id]]).filter(x => x[1])), first = data[list[0].id] ? list[0].id : book, head = data[first]; delete data[first];
+    return JSON.stringify({ ...head, books: { v: 1, first, active: book, list, shared: pickShared(db.settings), data } }, null, 1);
   }
+  // 백업 파일을 읽어 검사만 한다. 현재 기록은 건드리지 않는다. 장부가 여럿이면 결과의 books에 나머지가 담긴다
+  function parseBackup(text) {
+    const id = x => x && okId(x.id), check = d => {
+      const ok = d && Array.isArray(d.accounts) && Array.isArray(d.txs)
+        && d.accounts.every(id) && (d.categories || []).every(id) && d.txs.every(t => id(t) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number' && isFinite(t.amount));
+      if (!ok) throw new Error('형식이 올바르지 않습니다');
+      return normalize(d);
+    };
+    const d = JSON.parse(text), bk = d && d.books; if (d) delete d.books; check(d);
+    const b = bk && cleanBooks(bk); if (!b || b.list.length < 2) return d;
+    if (!b.list.some(x => x.id === bk.first) || !bk.data || typeof bk.data !== 'object') throw new Error('형식이 올바르지 않습니다');
+    const data = { [bk.first]: d }; b.list.forEach(x => { if (x.id !== bk.first) data[x.id] = check(bk.data[x.id]); });
+    return { ...d, books: { ...b, data } };
+  }
+  const snapCount = s => (s.data ? U.sum(Object.values(s.data).map(d => d.txs.length)) : s.db.txs.length);
   // 불러오기 직전 상태를 하나 남겨 두었다가 되돌릴 수 있게 한다
   async function takeSnapshot() {
     if (backend !== 'idb') return;
-    const at = Date.now();
-    await idbPut([['snapshot', { at, db }]]); snapInfo = { at, count: db.txs.length };
+    await flush(); await refreshOthers(); const snap = { at: Date.now(), books, active: book, data: { ...others, [book]: db } };
+    await idbPut([['snapshot', snap]]); snapInfo = { at: snap.at, count: snapCount(snap) };
+  }
+  // 모든 장부를 통째로 바꾼다. bk가 null이면 장부가 하나인 상태로 돌아간다
+  async function replaceState(bk, data, active) {
+    await flush().catch(() => {}); const d = await conn(), r = Date.now();
+    await new Promise((res, rej) => {
+      const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv'), g = os.getAllKeys();
+      g.onsuccess = () => { g.result.forEach(k => { if (/^(books|(db|meta)(:.*)?)$/.test(k)) os.delete(k); }); Object.keys(data).forEach(k => { os.put(data[k], dbKey(k)); os.put({ rev: r, savedAt: r }, metaKey(k)); }); if (bk) os.put({ v: 1, active, list: bk.list, shared: bk.shared || {} }, 'books'); };
+      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패'));
+    });
+    books = bk ? cleanBooks({ ...bk, active }) : null; foreign = []; swap(active, data[active], r); if (channel) channel.postMessage('all'); await refreshOthers();
   }
   async function restoreSnapshot() {
     const [snap] = await idbGet(['snapshot']); if (!snap) return false;
-    db = normalize(snap.db); replaceAll = true; save(true); await flush();
+    if (snap.data) await replaceState(snap.books, snap.data, snap.active); else await replaceState(null, { main: normalize(snap.db) }, 'main');
     await idbPut([['snapshot', undefined]]); snapInfo = null; return true;
   }
   const snapshotInfo = () => snapInfo;
-  function importJSON(text) { db = parseBackup(text); replaceAll = true; save(true); }
-  function reset() { db = blank(); replaceAll = true; save(true); lsDel(BAK); lsDel(BROKEN); if (backend === 'idb') { snapInfo = null; idbPut([['snapshot', undefined]]).catch(() => {}); } }
+  // 파일에 장부가 여럿이면 모든 장부를 바꾸고, 하나면 지금 장부만 바꾼다
+  async function importBackup(d) {
+    if (d.books) { const { books: bk, ...first } = d, data = { ...bk.data }; if (backend !== 'idb') { importDb(data[bk.list[0].id]); return; } await replaceState(bk, data, bk.active); return first; }
+    importDb(d); await flush();
+  }
+  function importDb(d) { const keep = books && pickShared(db.settings); db = normalize(d); if (keep) Object.assign(db.settings, keep); replaceAll = true; save(true); }
+  function importJSON(text) { importDb(parseBackup(text)); }
+  // 이 장부만 비운다 (예시를 넣거나 지울 때)
+  function clearBook() { const keep = pickShared(db.settings), wood = db.settings.wood; db = blank(); Object.assign(db.settings, keep, { wood, lastBackup: books ? keep.lastBackup : null }); replaceAll = true; save(true); }
+  // 모든 장부를 지우고 처음으로 돌아간다
+  function reset() { db = blank(); book = 'main'; books = null; others = {}; foreign = []; wipe = true; snapInfo = null; replaceAll = true; save(true); lsDel(BAK); lsDel(BROKEN); }
 
   return {
     load, save, flush, sync, get, onChange, onExternal, onSaveError, takeNotice, backend: () => backend,
@@ -607,6 +782,7 @@ const Store = (() => {
     addTx, updateTx, removeTx, tx, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming, frequent,
     balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,
-    exportJSON, parseBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, blank,
+    exportJSON, exportAll, parseBackup, importBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, clearBook, blank,
+    canBooks: () => backend === 'idb', book: () => book, bookList, bookOf, others: () => others, refreshOthers, openBook, createBook, renameBook, removeBook, withBook, tend, sendTo, updateMove, twinOf, moveAccount,
   };
 })();

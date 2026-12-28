@@ -8,6 +8,9 @@ function bindAmount(el, opt = {}) {
     if (opt.on) opt.on();
   });
 }
+// 받는 쪽으로 다른 장부의 계좌도 고를 수 있다. 값은 'book:장부:계좌'
+const otherAccounts = on => Object.entries(Store.others()).map(([id, d]) => { const list = d.accounts.filter(a => !a.archived), n = Store.bookOf(id); return n && list.length ? `<optgroup label="${esc(n.name)} 장부">${list.map(a => { const v = `book:${id}:${a.id}`; return `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(a.name)}${a.currency !== 'KRW' ? ` (${a.currency})` : ''}</option>`; }).join('')}</optgroup>` : ''; }).join('');
+const farOf = v => { const m = /^book:([^:]+):(.+)$/.exec(v || ''), d = m && Store.others()[m[1]], a = d && d.accounts.find(x => x.id === m[2]); return a ? { book: m[1], a } : null; };
 const unitOf = c => (c === 'KRW' ? '원' : c);
 const modeOf = c => ((CURRENCIES[c] || {}).digits ? 'decimal' : 'numeric');
 const accountsFor = (sel, no) => {
@@ -18,7 +21,7 @@ const dateLink = (id, value, text) => `<label class="lnk pickdate">${text}<input
 function bindDate(el, on) { el.addEventListener('click', () => { try { el.showPicker(); } catch (e) { /* 기본 동작에 맡긴다 */ } }); el.addEventListener('change', on); }
 
 /* ============================================================ 지출·수입·이체 기록 */
-function openTx(id) { const t = Store.tx(id); if (!t) return; if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
+function openTx(id) { const t = Store.tx(id); if (!t) return; if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') moveForm(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
 function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
   if (!t && !open.length) { accountForm(null, () => txForm(opt)); return; }
@@ -46,8 +49,8 @@ function txForm(opt = {}) {
   openSheet(t ? '기록 고치기' : '기록', html, box => {
     const q = s => box.querySelector(s), amt = q('#f_amt'), date = q('#f_date'), acct = q('#f_acct'), to = q('#f_to'), toAmt = q('#f_toamt'), memo = q('#f_memo');
     acct.innerHTML = accountsFor(t ? t.accountId : lastAcct(kind));
-    const curOf = id => { const a = Store.account(id); return a ? a.currency : (t && t.currency) || 'KRW'; };
-    const fillTo = v => { to.innerHTML = accountsFor(v, acct.value); }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
+    const curOf = id => { const f = farOf(id), a = f ? f.a : Store.account(id); return a ? a.currency : (t && t.currency) || 'KRW'; };
+    const fillTo = v => { to.innerHTML = accountsFor(/^book:/.test(v || '') ? null : v, acct.value) + (t ? '' : otherAccounts(v)); }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     let backMonth = t && t.refMonth ? t.refMonth : null, backCat = t && t.kind === 'refund' ? t.categoryId : (S.txs.filter(x => x.kind === 'refund').pop() || {}).categoryId || (Store.category('c_trans') ? 'c_trans' : (S.categories.find(c => c.type === 'expense') || {}).id);
 
@@ -110,11 +113,11 @@ function txForm(opt = {}) {
       if (refund) p.refMonth = q('#f_bm').value;
       if (kind === 'transfer') {
         if (!to.value) { toast('받는 계좌를 먼저 등록해 주세요'); return; }
-        p.toAccountId = to.value; const tc = curOf(to.value);
-        if ((!Store.account(acct.value) || !Store.account(to.value)) && t) p.toAmount = t.toAmount;
+        p.toAccountId = to.value; const tc = curOf(to.value), far = farOf(to.value);
+        if (!far && (!Store.account(acct.value) || !Store.account(to.value)) && t) p.toAmount = t.toAmount;
         else if (tc !== cur) { p.toAmount = U.unmask(toAmt.value) || (Store.rate(cur) && Store.rate(tc) ? +(amount * Store.rate(cur) / Store.rate(tc)).toFixed(CURRENCIES[tc].digits) : 0); if (!p.toAmount) { toast('받는 금액을 적어 주세요'); toAmt.focus(); return; } }
       }
-      const done = () => saveTx(t, p);
+      const far = kind === 'transfer' && farOf(p.toAccountId), done = () => { if (!far) saveTx(t, p); else if (Store.sendTo(far.book, far.a.id, p)) afterAdd(d); else toast('받는 계좌를 다시 골라 주세요'); };
       // 같은 날 평가금액을 먼저 적었다면, 그 금액에 이 돈이 이미 들어 있는지 물어본다
       const moved = !t || t.date !== d || t.accountId !== p.accountId || t.toAccountId !== p.toAccountId;
       const v = moved && [p.accountId, p.toAccountId].filter(Boolean).map(id => Store.valuedOn(id, d)).find(Boolean);
@@ -127,13 +130,101 @@ function txForm(opt = {}) {
 }
 function saveTx(t, p) {
   if (t) { Store.updateTx(t.id, p); closeSheets(); render(); savedToast('고쳤어요'); return; }
-  Store.addTx(p); S = Store.get();
-  if (App.tab === 'cal' && !App.pages.length) App.sel = p.date;
+  Store.addTx(p); afterAdd(p.date);
+}
+function afterAdd(date) {
+  S = Store.get(); if (App.tab === 'cal' && !App.pages.length) App.sel = date;
   Store.flush().then(() => { closeSheets(); render(); toast('저장했어요'); }, () => { closeSheets(); render(); saveErrorSheet(); });
 }
 function deleteTx(t) {
   confirmSheet('이 기록을 지울까요?', '계좌 잔액도 함께 되돌아가요.', () => { Store.removeTx(t.id); closeSheets(); render(); savedToast('지웠어요'); });
 }
+
+// 장부 사이의 이동 고치기: 양쪽 장부가 함께 바뀐다
+function moveForm(t) {
+  const a = Store.account(t.accountId), p = t.peer || {}, twin = Store.twinOf(t), out = t.amount < 0, cur = a ? a.currency : t.currency, tc = twin ? twin.currency : cur, diff = tc !== cur;
+  const field = (id, label, c, v) => `<div class="field"><label for="${id}">${label}</label><div class="sfx"><input id="${id}" class="num" inputmode="${modeOf(c)}" autocomplete="off" value="${U.maskNumber(String(Math.abs(v)), true)}"><span class="u">${unitOf(c)}</span></div></div>`;
+  openSheet(out ? '다른 장부로 보낸 돈' : '다른 장부에서 받은 돈', `${facts([['보낸 곳', out ? esc(acctName(t.accountId)) : `${esc(p.name || '')} 장부, ${esc(p.acctName || '')}`], ['받은 곳', out ? `${esc(p.name || '')} 장부, ${esc(p.acctName || '')}` : esc(acctName(t.accountId))]])}
+    ${field('mv_a', diff ? (out ? '보낸 금액' : '받은 금액') : '금액', cur, t.amount)}${diff ? field('mv_b', out ? '받은 금액' : '보낸 금액', tc, twin.amount) : ''}
+    <div class="field"><label for="mv_d">날짜</label><input type="date" id="mv_d" value="${t.date}"></div><div class="field"><label for="mv_m">메모</label><input id="mv_m" autocomplete="off" value="${esc(t.memo)}"></div>
+    <p class="hint">${twin ? '고치거나 지우면 상대 장부에서도 함께 바뀌어요.' : '상대 장부에는 이 기록이 없어요. 여기에서만 바뀌어요.'}</p>
+    <div class="foot"><div class="row"><button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button><button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
+    const q = s => box.querySelector(s); bindAmount(q('#mv_a')); if (diff) bindAmount(q('#mv_b'));
+    q('[data-x="save"]').onclick = () => { const mine = U.unmask(q('#mv_a').value), theirs = diff ? U.unmask(q('#mv_b').value) : mine; if (!(mine > 0) || !(theirs > 0)) { toast('금액을 적어 주세요'); return; } Store.updateMove(t.id, { date: q('#mv_d').value || t.date, mine, theirs, memo: q('#mv_m').value.trim() }); closeSheets(); render(); savedToast('고쳤어요'); };
+    q('[data-x="del"]').onclick = () => deleteTx(t);
+  });
+}
+
+/* ============================================================ 장부 */
+const totalOf = () => Store.totalKRWAt(U.today()).total;
+const woodDot = w => { const x = WOODS.find(k => k[0] === w) || WOODS[0]; return `<i class="wdot wood" data-wood="${x[0]}"></i>`; };
+async function booksSheet() {
+  if (!multi()) { bookForm(); return; }
+  try { await Store.refreshOthers(); } catch (e) { /* 들고 있던 내용으로 보여준다 */ }
+  const cur = Store.book(), rows = Store.bookList().map(b => { const d = b.id === cur ? S : Store.others()[b.id]; return { b, d, total: d ? (b.id === cur ? totalOf() : inBook(d, totalOf)) : 0 }; });
+  openSheet('장부 바꾸기', `${rows.map(({ b, d, total }) => `<div class="bk"><button class="li" data-act="openBook" data-id="${esc(b.id)}" ${b.id === cur ? 'aria-current="true"' : ''}>${woodDot(d && d.settings.wood)}<span class="t">${b.id === cur ? `<b>${esc(b.name)}</b><small>보는 중</small>` : esc(b.name)}</span><span class="a num">${won(total)}</span></button>${ib('bookEdit', 'edit', `${b.name} 장부 고치기`, `data-id="${esc(b.id)}"`)}</div>`).join('')}
+    ${facts([['모두 합친 총자산', won(U.sum(rows.map(r => r.total)))]])}
+    <div class="foot"><div class="row"><button class="btn line" data-act="page" data-v="all">합쳐 보기</button><button class="btn cta wood" data-act="bookNew">장부 추가</button></div></div>`);
+}
+async function openBook(id) {
+  if (id === Store.book()) { closeSheets(); return; }
+  try { await Store.openBook(id); } catch (e) { closeSheets(); S = Store.get(); render(); saveErrorSheet(); return; }
+  const at = App.pages.length ? null : App.tab, c = [App.cursor, App.dcursor, App.sel]; closeSheets(); boot(); if (at) { [App.cursor, App.dcursor, App.sel] = c; home(at); } toast(`${bookName()} 장부로 바꿨어요`);
+}
+// 장부 종류마다 처음에 넣어 주는 카테고리. 이자와 환급은 다른 기능이 쓰므로 모든 장부에 같은 번호로 둔다
+const BOOK_KINDS = {
+  me: { name: '개인', hint: '지금 장부와 같은 카테고리를 써요.' },
+  biz: { name: '사업', hint: '매출, 재료비, 인건비, 임대료 같은 카테고리로 시작해요.', wood: 'walnut', cats: [['재료·매입', 'expense', 'cart'], ['인건비', 'expense', 'work'], ['임대료', 'expense', 'home'], ['광고·홍보', 'expense', 'bulb'], ['배송·운반', 'expense', 'bus'], ['사무·소모품', 'expense', 'box'], ['수수료', 'expense', 'bank'], ['세금·공과금', 'expense', 'bill'], ['식대·접대', 'expense', 'food'], ['교통·출장', 'expense', 'plane'], ['매출', 'income', 'coin'], ['지원금', 'income', 'gift']] },
+  club: { name: '모임', hint: '회비, 식사, 장소 같은 카테고리로 시작해요.', wood: 'ash', cats: [['식사·간식', 'expense', 'food'], ['장소·대관', 'expense', 'home'], ['물품', 'expense', 'cart'], ['행사·선물', 'expense', 'gift'], ['교통·숙박', 'expense', 'plane'], ['회비', 'income', 'coin'], ['찬조금', 'income', 'gift']] },
+};
+const kindCats = k => { const c = BOOK_KINDS[k].cats; if (!c) return S.categories; const keep = DEFAULT_CATEGORIES.filter(x => ['c_etc_e', 'i_interest', 'i_refund', 'i_etc'].includes(x.id)); return [...c.map(([name, type, ic]) => ({ id: U.uid('c'), name, type, icon: '', ic, color: '#98a0a8' })), ...keep]; };
+function bookForm(id) {
+  const b = id ? Store.bookOf(id) : null, single = !multi(), d = b && (id === Store.book() ? S : Store.others()[id]); if (id && !b) return;
+  let kind = 'biz', wood = b ? (d && d.settings.wood) || 'birch' : BOOK_KINDS.biz.wood, named = !!b;
+  openSheet(b ? '장부 고치기' : single ? '장부 나누기' : '장부 추가', `${b ? '' : `<p class="dim" style="margin:2px 0 4px">${single ? '사업이나 모임처럼 섞이면 안 되는 돈을 따로 적어요. 계좌, 기록, 카테고리, 예산이 장부마다 따로예요.' : '계좌, 기록, 카테고리, 예산을 따로 적는 새 장부예요.'}</p>`}
+    ${!b && single ? '<div class="field"><label for="b_first">지금 쓰는 장부의 이름</label><input id="b_first" autocomplete="off" maxlength="20" value="개인"></div>' : ''}
+    ${b ? '' : `<div class="field"><div class="lab">새 장부의 종류</div><div class="seg" role="group" id="b_kind">${Object.entries(BOOK_KINDS).map(([k, x]) => `<button data-k="${k}">${x.name}</button>`).join('')}</div><p class="hint" id="b_hint"></p></div>`}
+    <div class="field"><label for="b_name">${b ? '이름' : '새 장부의 이름'}</label><input id="b_name" autocomplete="off" maxlength="20" value="${b ? esc(b.name) : ''}"></div>
+    <div class="field"><div class="lab">나무 색</div><div class="wpick" role="group">${WOODS.map(([k, n]) => `<button data-w="${k}" aria-label="${n}">${woodDot(k)}</button>`).join('')}</div><p class="hint">장부마다 다르게 고르면 어느 장부인지 바로 알 수 있어요.</p></div>
+    <div class="foot"><div class="row">${b && !single ? '<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>' : ''}<button class="btn cta wood" data-x="save">${b ? '저장' : '만들기'}</button></div></div>`, box => {
+    const q = s => box.querySelector(s), name = q('#b_name');
+    const paint = () => { U.$$('[data-w]', box).forEach(x => { const on = x.dataset.w === wood; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (b) return; U.$$('[data-k]', box).forEach(x => { const on = x.dataset.k === kind; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); q('#b_hint').textContent = BOOK_KINDS[kind].hint; if (!named) name.value = kind === 'me' ? '' : BOOK_KINDS[kind].name; name.placeholder = '생활비, 적금 모으기'; };
+    if (!b) q('#b_kind').onclick = e => { const x = e.target.closest('[data-k]'); if (x) { kind = x.dataset.k; wood = BOOK_KINDS[kind].wood || 'cherry'; paint(); } };
+    name.oninput = () => { named = !!name.value.trim(); }; U.$$('[data-w]', box).forEach(x => { x.onclick = () => { wood = x.dataset.w; paint(); }; });
+    let busy = false;
+    q('[data-x="save"]').onclick = async () => {
+      const n = name.value.trim(), first = q('#b_first') ? q('#b_first').value.trim() || '개인' : null; if (busy) return; if (!n) { toast('장부 이름을 적어 주세요'); name.focus(); return; }
+      if (n === first || Store.bookList().some(x => x.id !== id && (first == null || x.id !== Store.book()) && x.name === n)) { toast('같은 이름의 장부가 있어요'); return; }
+      busy = true;
+      try {
+        if (b) { await Store.renameBook(id, n); if (id === Store.book()) { S.settings.wood = wood; Store.save(true); } else await Store.tend(id, x => { x.settings.wood = wood; }); closeSheets(); render(); savedToast('저장했어요'); }
+        else { await Store.createBook({ name: n, first, wood, categories: kindCats(kind) }); closeSheets(); boot(); savedToast(`${n} 장부를 만들었어요`); }
+      } catch (e) { closeSheets(); S = Store.get(); render(); saveErrorSheet(); }
+    };
+    const del = q('[data-x="del"]'); if (del) del.onclick = () => confirmSheet(`${esc(b.name)} 장부를 지울까요?`, `이 장부의 계좌 ${d ? d.accounts.length : 0}개와 기록 ${U.comma(d ? d.txs.length : 0)}건이 모두 사라지고 되돌릴 수 없어요. 다른 장부의 기록은 그대로예요.`, async () => { try { await Store.removeBook(id); } catch (e) { closeSheets(); saveErrorSheet(); return; } closeSheets(); boot(); savedToast('장부를 지웠어요'); }, '장부 지우기');
+    paint();
+  });
+}
+function moveAccountSheet(id) {
+  const a = Store.account(id), list = Store.bookList().filter(b => b.id !== Store.book()), own = S.txs.filter(t => t.accountId === id || t.toAccountId === id), link = own.filter(t => t.kind === 'transfer' && t.accountId !== t.toAccountId && Store.account(t.accountId) && Store.account(t.toAccountId)).length; let to = list[0].id;
+  openSheet('다른 장부로 옮기기', `<p class="dim" style="margin:2px 0 4px">${esc(a.name)} 계좌와 기록 ${U.comma(own.length)}건을 옮겨요.${link ? ` 여기 남는 계좌와 주고받은 이체 ${U.comma(link)}건은 두 장부 사이에 오간 돈으로 바뀌어요.` : ''} 이 계좌의 지난 수입과 지출도 함께 옮겨가서, 이 장부의 지난 통계가 달라져요.</p>
+    <div class="field"><div class="lab">옮길 장부</div><div class="chips">${list.map(b => `<button class="chip" data-b="${esc(b.id)}">${esc(b.name)}</button>`).join('')}</div></div>
+    <div class="foot"><div class="row"><button class="btn line" data-x="no">취소</button><button class="btn cta wood" data-x="yes">옮기기</button></div></div>`, box => {
+    const paint = () => U.$$('[data-b]', box).forEach(x => { const on = x.dataset.b === to; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    U.$$('[data-b]', box).forEach(x => { x.onclick = () => { to = x.dataset.b; paint(); }; }); paint();
+    box.querySelector('[data-x="no"]').onclick = closeSheet;
+    box.querySelector('[data-x="yes"]').onclick = () => { const r = Store.moveAccount(id, to); if (!r) return; closeSheets(); App.pages = App.pages.filter(p => p.name !== 'acct'); render(); savedToast(`${toward(Store.bookOf(to).name + ' 장부')} 옮겼어요${r.cut ? `. 고정 이체 ${r.cut}개는 지웠어요` : ''}`); };
+  });
+}
+/* 모든 장부 합쳐 보기 */
+PAGES.all = () => {
+  const cur = Store.book(), from = U.monthStart(App.allCursor), to = U.monthEnd(from), t = U.today(), end = from <= t && to > t ? t : to, at = to > t ? t : to;
+  const rows = Store.bookList().map(b => { const d = b.id === cur ? S : Store.others()[b.id]; if (!d) return null; const run = () => { const f = Store.flow(from, to), s = Store.sales(from, end), w = Store.totalKRWAt(at), g = {}; S.accounts.forEach(a => { if (a.include === false) return; const k = kindOf(a).group; g[k] = (g[k] || 0) + (w.byAcc[a.id] || 0); }); return { total: w.total, f, inv: s.win - s.lose, sold: s.count, g }; }; return { b, d, ...(b.id === cur ? run() : inBook(d, run)) }; }).filter(Boolean);
+  const sum = k => U.sum(rows.map(k)), income = sum(r => r.f.income), expense = sum(r => r.f.expense), inv = sum(r => r.inv), total = sum(r => r.total), groups = [...new Set(Object.values(ACCT_TYPES).map(k => k.group))].map(n => [n, sum(r => r.g[n] || 0)]).filter(x => Math.abs(x[1]) >= 1).sort((x, y) => (x[0] === '갚을 돈') - (y[0] === '갚을 돈') || y[1] - x[1]);
+  return `${subTop('모든 장부')}<div class="blk"><div class="hero"><span>${at === t ? '모두 합친 총자산' : `${U.fmtDate(at).replace(/ \(.*/, '')}의 총자산`}</span><b class="big num">${won(total)}</b></div>${facts(groups.map(([k, v]) => [k, won(v), v < 0 ? 'red' : '']))}</div>
+    <div class="blk"><div class="between mnav">${ib('allMonth', 'left', '이전 달', 'data-v="-1"')}<h2>${from.slice(0, 4) === t.slice(0, 4) ? '' : from.slice(0, 4) + '년 '}${+from.slice(5, 7)}월</h2>${ib('allMonth', 'right', '다음 달', 'data-v="1"')}</div>${facts([['수입', won(income)], ['지출', won(expense)], ['순저축', signed(income - expense), income < expense ? 'red' : ''], sum(r => r.sold) && ['투자수익', signed(inv), inv < 0 ? 'red' : '']])}<p class="hint">장부 사이에 옮긴 돈은 수입과 지출에 넣지 않아요.</p></div>
+    <div class="blk"><h2>장부별로 보기</h2>${rows.map(r => `<button class="li" data-act="openBook" data-id="${esc(r.b.id)}">${woodDot(r.d.settings.wood)}<span class="t">${esc(r.b.name)}<small>수입 ${won(r.f.income)}<br>지출 ${won(r.f.expense)}</small></span><span class="a num ${r.total < 0 ? 'red' : ''}">${won(r.total)}</span></button>`).join('')}</div>`;
+};
 
 /* ============================================================ 계좌 */
 function accountForm(id, then) {
@@ -149,6 +240,7 @@ function accountForm(id, then) {
       <div class="field"><label for="a_cur">통화</label><select id="a_cur" ${used ? 'disabled' : ''}>${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${(a ? a.currency : 'KRW') === k ? 'selected' : ''}>${v.name} (${k})</option>`).join('')}</select>${used ? '<p class="hint">기록이 있는 계좌는 통화를 바꿀 수 없어요.</p>' : ''}</div>
       <div class="field"><label for="a_since">언제부터 있던 돈인가요?</label><input type="date" id="a_since" value="${a ? a.openingDate || U.today() : U.today()}"><p class="hint">이 날짜부터 총자산에 더해져요. 그 전의 총자산은 바뀌지 않아요.</p></div>
       <div class="set"><span class="t">총자산에 더하기<small>끄면 목록에만 보여요</small></span><button class="toggle" id="a_inc" role="switch" aria-label="총자산에 더하기"></button></div></details>
+    ${a && multi() ? '<button class="lnk mid" data-x="mv">다른 장부로 옮기기</button>' : ''}
     <div class="foot"><div class="row">${a ? '<button class="btn red" data-x="del" style="flex:.6 1 0">정리</button>' : ''}<button class="btn cta wood" data-x="save">${a ? '저장' : '등록'}</button></div></div>`, box => {
     const q = s => box.querySelector(s), cur = q('#a_cur');
     const paint = () => {
@@ -173,7 +265,7 @@ function accountForm(id, then) {
       if (made && made.type === 'save' && !then) termForm(made.id);
       if (!a && p.currency !== 'KRW' && !Store.rate(p.currency)) ratesForm();
     };
-    if (a) q('[data-x="del"]').onclick = () => removeAccountSheet(id);
+    if (a) q('[data-x="del"]').onclick = () => removeAccountSheet(id); if (a && multi()) q('[data-x="mv"]').onclick = () => moveAccountSheet(id);
     paint();
   });
 }
@@ -489,7 +581,7 @@ PAGES.settings = () => {
   return `${subTop('설정')}<div class="sets blk"><h2>화면</h2>${sel('글자 크기', 'fs', [['m', '보통'], ['l', '크게'], ['xl', '아주 크게']])}${go1('나무 색', 'wood', wood[1])}${tog('금액 가리기', 'hideAmounts')}${tog('금액을 한글로 읽기', 'showKorean', '1만 2,000원')}</div>
     <div class="sets blk"><h2>달력</h2>${sel('한 달의 시작일', 'monthStartDay', Array.from({ length: 28 }, (_, i) => [i + 1, i + 1 + '일']))}${sel('한 주의 시작 요일', 'weekStart', U.WD.map((w, i) => [i, w + '요일']))}</div>
     <div class="sets blk"><h2>알림</h2>${sel('평가금액 갱신', 'reminderDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [60, '60일마다'], [90, '90일마다']])}${sel('백업', 'backupDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [0, '끄기']])}${go1('매일 저녁 9시 기록', 'ics', '휴대폰 달력에 넣기')}</div>
-    <div class="sets blk"><h2>데이터</h2>${S.txs.length || S.accounts.length ? '' : go1('예시로 둘러보기', 'sample')}${go1('모두 지우고 처음부터', 'reset', '', 'red')}
+    <div class="sets blk"><h2>데이터</h2>${S.txs.length || S.accounts.length || multi() ? '' : go1('예시로 둘러보기', 'sample')}${go1('모두 지우고 처음부터', 'reset', '', 'red')}
     <p class="hint" style="padding-top:20px">머니핏 ${APP_VERSION}<br>기록은 이 휴대폰에만 저장돼요.<br>글꼴: IBM Plex Sans KR (OFL)</p></div>`;
 };
 function woodSheet() {
@@ -500,7 +592,7 @@ function woodSheet() {
 }
 PAGES.backup = () => {
   const s = S.settings, info = Store.snapshotInfo();
-  return `${subTop('백업·복원')}<div class="blk"><p>기록은 이 휴대폰에만 있어요. 휴대폰을 바꾸거나 잃어버릴 때를 위해 파일로 저장해 두세요.</p>
+  return `${subTop('백업·복원')}<div class="blk"><p>기록은 이 휴대폰에만 있어요. 휴대폰을 바꾸거나 잃어버릴 때를 위해 파일로 저장해 두세요.${multi() ? ` 장부 ${Store.bookList().length}개가 한 파일에 담겨요.` : ''}</p>
     <div class="between" style="padding:24px 0 20px"><span class="dim">마지막 백업</span><b>${s.lastBackup ? U.fmtDate(s.lastBackup) : '없음'}</b></div>
     <button class="btn cta wood" data-act="backup">백업 파일 저장</button><p class="hint" style="margin-top:12px">클라우드¹나 나에게 보내는 메일에 두면 안전해요.<br>¹ 구글 드라이브, 아이클라우드처럼 인터넷에 파일을 보관하는 곳</p></div>
     <div class="blk"><button class="btn line" style="width:100%" data-act="restore">백업 불러오기</button><p class="hint" style="margin-top:8px">예전 버전에서 저장한 파일도 불러올 수 있어요.</p>
@@ -517,11 +609,12 @@ PAGES.help = () => {
     ${q('주식은 매일 적어야 하나요?', '아니요. 가끔 자산에서 ‘평가금액 갱신’을 누르고 증권사 앱에 보이는 금액만 적어 주세요. 주식을 사려고 보낸 돈은 ‘이체’로 적어요.')}
     ${q('주식을 팔면 어떻게 적나요?', '자산에서 주식 계좌를 열고 ‘매도 기록’을 눌러 이익이나 손실을 적어 주세요. 통계의 ‘투자수익’에 모여요. 수입과 지출에는 들어가지 않고, 팔지 않은 주식의 값이 오르내린 것은 이익이나 손실로 치지 않아요. 채권과 부동산도 같은 방법으로 적어요.')}
     ${q('예금 만기는 어떻게 되나요?', '예금·적금 계좌를 열고 ‘만기·이자 정하기’에서 만기일과 이율을 적어 주세요. 이자와 세금을 계산해 두었다가 만기일에 알려드려요. 받은 금액을 확인하면 이자는 수입으로, 원금은 이체로 기록돼요. 저절로 기록하게 할 수도 있어요.')}
+    ${q('장부를 나누면 무엇이 좋나요?', '개인 돈과 사업 돈, 모임 돈처럼 섞이면 안 되는 돈을 따로 적을 수 있어요. 계좌, 기록, 카테고리, 예산이 장부마다 따로예요. 전체 메뉴의 ‘장부’에서 만들고, 화면 위쪽 책 그림을 눌러 바꿔요. 장부 사이에 돈을 옮길 때는 이체에서 다른 장부의 계좌를 고르세요. 세금 신고에 쓰는 회계 장부를 대신하지는 못해요.')}
     ${q('휴대폰을 바꾸려면?', '전체 메뉴의 백업·복원에서 파일을 저장하고, 새 휴대폰에서 그 파일을 불러와 주세요.')}</div>`;
 };
 async function saveBackup() {
   const name = `머니핏_백업_${U.today()}.json`, was = S.settings.lastBackup; S.settings.lastBackup = U.today(); S.settings.backupSnooze = null;
-  const file = new File([Store.exportJSON()], name, { type: 'application/json' });
+  const file = new File([await Store.exportAll()], name, { type: 'application/json' });
   try {
     if (navigator.maxTouchPoints > 1 && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
     else U.download(name, file);
@@ -532,17 +625,20 @@ async function saveBackup() {
   Store.save(true); if (!Sheets.length) render(); toast('백업 파일을 저장했어요');
 }
 /* 백업 불러오기: 지금 기록과 파일을 나란히 보여주고 물어본 뒤에만 바꾼다 */
-function restoreSheet(d, text) {
-  const info = x => { const last = x.txs.reduce((m, t) => (t.date > m ? t.date : m), ''); return `기록 ${U.comma(x.txs.length)}건<br>계좌 ${x.accounts.length}개<br>마지막 기록<br>${last ? U.fmtDate(last) : '없음'}`; };
-  const apply = async () => {
-    try { if (S.txs.length || S.accounts.length) await Store.takeSnapshot(); } catch (e) { toast('지금 기록을 보관하지 못해 멈췄어요'); return; }
-    Store.importJSON(text); S = Store.get();
-    closeSheets(); boot(); savedToast('불러왔어요');
+function restoreSheet(d) {
+  const nBooks = d.books ? d.books.list.length : 1, mine = Store.bookList().length, whole = nBooks > 1;      // whole: 파일에 장부가 여럿이면 모든 장부를 바꾼다
+  const info = (list, n) => { const txs = U.sum(list.map(x => x.txs.length)), last = list.reduce((m, x) => x.txs.reduce((k, t) => (t.date > k ? t.date : k), m), ''); return `${n > 1 ? `장부 ${n}개<br>` : ''}기록 ${U.comma(txs)}건<br>계좌 ${U.sum(list.map(x => x.accounts.length))}개<br>마지막 기록<br>${last ? U.fmtDate(last) : '없음'}`; };
+  const now = whole ? [S, ...Object.values(Store.others())] : [S], file = whole ? Object.values(d.books.data) : [d], cnt = l => U.sum(l.map(x => x.txs.length));
+  const apply = async asNew => {
+    try { if (now.some(x => x.txs.length || x.accounts.length)) await Store.takeSnapshot(); } catch (e) { toast('지금 기록을 보관하지 못해 멈췄어요'); return; }
+    try { if (asNew) { const names = Store.bookList().map(b => b.name); let name = '불러온 장부', k = 2; while (names.includes(name)) name = `불러온 장부 ${k++}`; await Store.createBook({ name, data: d }); } else await Store.importBackup(d); }
+    catch (e) { closeSheets(); S = Store.get(); render(); saveErrorSheet(); return; }
+    S = Store.get(); closeSheets(); boot(); savedToast('불러왔어요');
   };
-  if (!S.txs.length && !S.accounts.length) { apply(); return; }
-  openSheet('백업을 불러올까요?', `<div class="row" style="margin:6px 0 14px"><div class="note"><b>지금</b><br>${info(S)}</div><div class="note"><b>백업 파일</b><br>${info(d)}</div></div>
-    <p class="lead" style="margin:0 0 18px">지금 기록이 백업 파일 내용으로 모두 바뀌어요.${S.txs.length > d.txs.length ? ' <b class="red">백업 파일의 기록이 더 적어요.</b> 옛날 파일이 아닌지 확인해 주세요.' : ''} 불러온 뒤에 한 번 되돌릴 수 있어요.</p>
-    <div class="row"><button class="btn line" data-x="no">취소</button><button class="btn cta wood" data-x="yes">불러오기</button></div>`, box => { box.querySelector('[data-x="no"]').onclick = closeSheet; box.querySelector('[data-x="yes"]').onclick = apply; });
+  if (!now.some(x => x.txs.length || x.accounts.length) && (mine < 2 || !whole)) { apply(); return; }
+  openSheet('백업을 불러올까요?', `<div class="row" style="margin:6px 0 14px"><div class="note"><b>지금${mine > 1 && !whole ? ` (${esc(bookName())})` : ''}</b><br>${info(now, whole ? mine : 1)}</div><div class="note"><b>백업 파일</b><br>${info(file, nBooks)}</div></div>
+    <p class="lead" style="margin:0 0 18px">${whole ? '지금 있는 모든 장부가' : mine > 1 ? `‘${esc(bookName())}’ 장부의 기록이` : '지금 기록이'} 백업 파일 내용으로 바뀌어요.${cnt(now) > cnt(file) ? ' <b class="red">백업 파일의 기록이 더 적어요.</b> 옛날 파일이 아닌지 확인해 주세요.' : ''} 불러온 뒤에 한 번 되돌릴 수 있어요.</p>
+    <div class="row"><button class="btn line" data-x="no">취소</button><button class="btn cta wood" data-x="yes">불러오기</button></div>${!whole && Store.canBooks() ? '<button class="lnk mid" data-x="new">지금 기록은 두고 새 장부로 넣기</button>' : ''}`, box => { box.querySelector('[data-x="no"]').onclick = closeSheet; box.querySelector('[data-x="yes"]').onclick = () => apply(); const n = box.querySelector('[data-x="new"]'); if (n) n.onclick = () => apply(true); });
 }
 function saveICS() {
   const d = U.today().replace(/-/g, ''), ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//moneyfit//KO', 'BEGIN:VEVENT', `UID:moneyfit-daily-${d}`, `DTSTAMP:${d}T000000Z`, `DTSTART:${d}T210000`, `DTEND:${d}T211000`, 'RRULE:FREQ=DAILY', 'SUMMARY:머니핏 기록하기', `DESCRIPTION:${location.href.split(/[?#]/)[0]}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:머니핏 기록하기', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
@@ -580,11 +676,11 @@ function exportForm() {
   });
 }
 function buildExportRows(from, to) {
-  const KIND = { expense: '지출', income: '수입', transfer: '이체', refund: '환급', sell: '매도손익', valuation: '평가갱신', adjust: '잔액보정' };
+  const KIND = { expense: '지출', income: '수입', transfer: '이체', move: '장부 이동', refund: '환급', sell: '매도손익', valuation: '평가갱신', adjust: '잔액보정' };
   const txRows = [['날짜', '요일', '구분', '카테고리', '계좌', '상대 계좌', '금액', '통화', '적용환율', '원화 금액', '메모']];
   Store.txsIn(from, to).slice().reverse().forEach(t => {
     const a = Store.account(t.accountId), b = Store.account(t.toAccountId), c = Store.category(t.categoryId);
-    txRows.push([t.date, U.weekday(t.date), KIND[t.kind] || t.kind, c ? c.name : '', a ? a.name : '', b ? b.name : '', t.amount, t.currency || 'KRW', +(t.rate || 1), Math.round(t.krw || 0), (t.memo || '') + (t.kind === 'refund' ? `${t.memo ? ' ' : ''}(${t.refMonth} 지출에서 뺌)` : '')]);
+    txRows.push([t.date, U.weekday(t.date), KIND[t.kind] || t.kind, c ? c.name : '', a ? a.name : '', b ? b.name : t.peer ? `${t.peer.name} 장부 ${t.peer.acctName || ''}`.trim() : '', t.amount, t.currency || 'KRW', +(t.rate || 1), Math.round(t.krw || 0), (t.memo || '') + (t.kind === 'refund' ? `${t.memo ? ' ' : ''}(${t.refMonth} 지출에서 뺌)` : '')]);
   });
   const st = Store.balancesAt(to), accRows = [['계좌', '기관', '종류', '통화', '잔액(통화)', '적용환율', '원화 환산', '원금', '원금과의 차이(원)', '판 손익(통화)', '만기일', '연이율(%)', '합계 포함']];
   S.accounts.forEach(a => {
@@ -601,11 +697,11 @@ function buildExportRows(from, to) {
     monthRows.push([m.slice(0, 7), Math.round(mf.income), Math.round(mf.expense), Math.round(mf.net), mf.income ? +(mf.net / mf.income * 100).toFixed(1) : 0, Math.round(Store.totalKRWAt(me).total)]);
   }
   const s0 = Store.totalKRWAt(U.addDays(from, -1)).total, s1 = Store.totalKRWAt(to).total, w = Store.breakdown(from, to), sold = Store.sales(from, to);
-  const sumRows = [['항목', '값'], ['기간', `${from} ~ ${to}`], ['총수입(원)', Math.round(f.income)], ['총지출(원)', Math.round(f.expense)], ['지출에서 뺀 환급(원)', Math.round(f.refund)], ['순저축(원)', Math.round(f.net)], ['저축률(%)', f.income ? +(f.net / f.income * 100).toFixed(1) : 0], ['매도 이익(원)', Math.round(sold.win)], ['매도 손실(원)', Math.round(sold.lose)], ['자산 가격 변동(원)', Math.round(w.valuation)], ['환율 변동(원)', Math.round(w.fx)], ['기초 총자산(원)', Math.round(s0)], ['기말 총자산(원)', Math.round(s1)], ['자산 증감(원)', Math.round(s1 - s0)], ['내보낸 날짜', U.today()]];
+  const sumRows = [['항목', '값'], ['기간', `${from} ~ ${to}`], ['총수입(원)', Math.round(f.income)], ['총지출(원)', Math.round(f.expense)], ['지출에서 뺀 환급(원)', Math.round(f.refund)], ['순저축(원)', Math.round(f.net)], ['저축률(%)', f.income ? +(f.net / f.income * 100).toFixed(1) : 0], ['매도 이익(원)', Math.round(sold.win)], ['매도 손실(원)', Math.round(sold.lose)], ['자산 가격 변동(원, 판 것 포함)', Math.round(w.valuation)], ['환율 변동(원)', Math.round(w.fx)], ...(Math.abs(w.move) >= 1 ? [['다른 장부와 오간 돈(원)', Math.round(w.move)]] : []), ['기초 총자산(원)', Math.round(s0)], ['기말 총자산(원)', Math.round(s1)], ['자산 증감(원)', Math.round(s1 - s0)], ['내보낸 날짜', U.today()]];
   return { txRows, accRows, catRows, monthRows, sumRows };
 }
 function doExport(from, to, fmt) {
-  const r = buildExportRows(from, to), name = `머니핏_${from}_${to}`;
+  const r = buildExportRows(from, to), name = `머니핏_${multi() ? bookName().replace(/[\\/:*?"<>|]/g, '') + '_' : ''}${from}_${to}`;
   if (fmt === 'csv') U.download(name + '.csv', XLSX.csv(r.txRows));
   else U.download(name + '.xlsx', XLSX.build([{ name: '요약', rows: r.sumRows, widths: [22, 24] }, { name: '거래내역', rows: r.txRows, widths: [12, 6, 8, 14, 20, 20, 13, 7, 10, 13, 24] }, { name: '계좌현황', rows: r.accRows, widths: [22, 14, 12, 7, 14, 10, 14, 14, 18, 14, 12, 10, 10] }, { name: '카테고리요약', rows: r.catRows, widths: [16, 7, 7, 14, 10] }, { name: '월별요약', rows: r.monthRows, widths: [10, 14, 14, 14, 11, 16] }]));
   closeSheet(); toast('파일을 저장했어요');
@@ -613,7 +709,7 @@ function doExport(from, to, fmt) {
 
 /* 예시 데이터 */
 function loadSample() {
-  Store.reset(); S = Store.get(); const A = o => Store.addAccount({ openingDate: U.addDays(U.today(), -200), ...o }).id, t = U.today(); let seed = 11; const R = n => { seed = seed * 16807 % 2147483647; return seed % n; };
+  Store.clearBook(); S = Store.get(); const A = o => Store.addAccount({ openingDate: U.addDays(U.today(), -200), ...o }).id, t = U.today(); let seed = 11; const R = n => { seed = seed * 16807 % 2147483647; return seed % n; };
   const live = A({ name: '생활비 통장', bank: '카카오뱅크', type: 'cash', opening: 640000 }), pay = A({ name: '급여 통장', bank: '국민은행', type: 'cash', opening: 1250000 }), save = A({ name: '비상금 적금', bank: '농협', type: 'save', opening: 2200000 }), stock = A({ name: '해외 주식', bank: '토스증권', type: 'invest', currency: 'USD', opening: 5800, openingBasis: 5800 }), card = A({ name: '카드 대금', bank: '현대카드', type: 'debt', opening: -130000 });
   A({ name: '정기예금', bank: '신한은행', type: 'save', opening: 10000000, term: { mode: 'deposit', start: U.addMonths(U.addDays(t, 24), -12), end: U.addDays(t, 24), rate: 3.1, comp: 'simple', tax: 15.4, monthly: 0, to: pay, auto: false } }); A({ name: '국채 3년', bank: '미래에셋증권', type: 'bond', opening: 3000000, openingBasis: 2940000, openingDate: U.addDays(t, -9) }); A({ name: '전세 보증금', type: 'estate', opening: 50000000 });
   Store.setRate('USD', 1385);
@@ -654,13 +750,13 @@ Object.assign(ACTIONS, {
   ics: () => saveICS(), restore: () => $('#file').click(),
   undoRestore: () => confirmSheet('되돌릴까요?', '백업을 불러오기 전 상태로 돌아가요. 불러온 뒤에 쓴 기록은 사라져요.', async () => { try { await Store.restoreSnapshot(); boot(); toast('되돌렸어요'); } catch (e) { /* 실패 안내는 onSaveError */ } }, '되돌리기', false),
   sample: () => { if (S.txs.length || S.accounts.length) { toast('지금 기록이 있어서 예시를 넣을 수 없어요'); return; } loadSample(); },
-  reset: () => confirmSheet('모두 지울까요?', '기록과 계좌가 모두 사라지고 되돌릴 수 없어요. 먼저 백업해 두세요.', () => { Store.reset(); boot(); savedToast('모두 지웠어요'); }, '모두 지우기'),
+  reset: () => confirmSheet('모두 지울까요?', `${multi() ? `장부 ${Store.bookList().length}개의 ` : ''}기록과 계좌가 모두 사라지고 되돌릴 수 없어요. 먼저 백업해 두세요.`, () => { Store.reset(); boot(); savedToast('모두 지웠어요'); }, '모두 지우기'),
 });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.set) { S.settings[el.dataset.set] = el.dataset.set === 'fs' ? el.value : Number(el.value); Store.save(true); render(); }
   if (el.id === 'file' && el.files && el.files[0]) {
-    const fr = new FileReader(); fr.onload = () => { let d; try { d = Store.parseBackup(fr.result); } catch (err) { toast('머니핏 백업 파일이 아니에요'); return; } restoreSheet(d, fr.result); };
+    const fr = new FileReader(); fr.onload = () => { let d; try { d = Store.parseBackup(fr.result); } catch (err) { toast('머니핏 백업 파일이 아니에요'); return; } restoreSheet(d); };
     fr.readAsText(el.files[0]); el.value = '';
   }
 });
