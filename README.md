@@ -77,6 +77,7 @@ node tests/rules.js                      # 규칙 하나씩
 node tests/simulate.js 0 100             # 가상 사용자 100명 × 10년 (약 5분)
 node tests/stocks.js 500 300             # 종목 매매, 가상 투자자 500명 (약 2분)
 python3 tests/assets.py .                # 주식, 부동산, 채권 화면 (playwright 필요)
+python3 tests/monkey.py . 24 500          # 아무 단추나 12,000번 누르기 (playwright 필요, 약 5분)
 python3 tests/gdrive.py .                # 구글 드라이브 백업, 가짜 드라이브 사용 (playwright 필요)
 python3 tests/books.py . 30              # 장부 나누기, 무작위 사용자 30명 (playwright 필요)
 python3 tests/regression.py . [옛 버전 폴더 ...]   # 실제 화면 (playwright 필요)

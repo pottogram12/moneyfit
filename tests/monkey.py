@@ -1,0 +1,45 @@
+"""머니핏 마구 누르기 테스트: 예시 기록을 넣고 화면의 단추를 아무거나 누르고, 칸에 아무 값이나 넣는다.
+오류, undefined, NaN이 나오는지, 누를 때마다 총자산을 다시 계산해도 같은지, 닫았다 열어도 그대로인지 확인한다.
+사용법: python3 tests/monkey.py <폴더> [사람 수] [한 사람이 누르는 횟수]"""
+import sys, threading, http.server, os, random
+from playwright.sync_api import sync_playwright
+NEW = os.path.abspath(sys.argv[1]); N = int(sys.argv[2]) if len(sys.argv) > 2 else 12; STEPS = int(sys.argv[3]) if len(sys.argv) > 3 else 400
+class H(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, p): self.directory = NEW; return super().translate_path(p)
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start(); URL = f'http://localhost:{srv.server_port}/index.html'; bad = []; total = 0; seen = {}
+STEP = r"""([r1,r2,r3,near])=>{
+  const top=[...document.querySelectorAll('.sheet')].pop(), root=top||document.querySelector('#app')||document.body;
+  let xs=[...root.querySelectorAll('button,summary,input:not([type=file]),select')].filter(e=>e.offsetParent&&!e.disabled&&!/구글|기기|모두 지우|전부 지우|처음으로|파일/.test(e.textContent+(e.getAttribute('aria-label')||''))&&!/gsave|gload|gforget|backup|restore/.test(e.dataset.act||''));
+  if(near){const ys=xs.filter(e=>/acct|stock|group|buy|lot|price|div|split|hold|cash|est|bond|asset|value|sell/.test(e.dataset.act||'')||e.closest('.sheet'));if(ys.length)xs=ys}
+  if(!xs.length){return ['none','']}
+  const e=xs[Math.floor(r1*xs.length)],name=(e.dataset.act||e.dataset.x||e.id||e.textContent.trim().slice(0,12)||e.tagName);
+  if(e.tagName==='SELECT'){const o=[...e.options];e.value=o[Math.floor(r2*o.length)].value;e.dispatchEvent(new Event('change',{bubbles:true}));if(e.onchange&&!e.__c)0}
+  else if(e.tagName==='INPUT'){const n=['0','1','3','10','2.5','1200','71200','5000000','-5','abc','','999999999999'];if(e.type==='date'){const d=U.addDays(U.today(),Math.floor((r2-.85)*400));e.value=r3<.05?'':d}else if(e.type==='month')e.value='2026-11';else e.value=(e.classList.contains('num')||e.inputMode==='decimal'||e.inputMode==='numeric')?n[Math.floor(r2*n.length)]:['가나','다라 <b>','긴 이름을 적어 봅니다 아주 길게','a&"\'','0'][Math.floor(r2*5)];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}
+  else e.click();
+  return [e.tagName,name]}"""
+CHECK = r"""()=>{const t=document.body.innerText,o=[];const m=t.match(/.{0,20}(undefined|NaN|\[object|Infinity).{0,20}/);if(m)o.push('글자 '+m[0]);
+  const a=Store.balances();for(const x of S.accounts){const b=a[x.id];if(!isFinite(b.bal)||!isFinite(b.gain))o.push('잔액 '+x.name);for(const k in b.h||{}){const h=b.h[k];if(h.qty<0||h.cost<-0.01||!isFinite(h.val))o.push('종목 '+x.name+' '+JSON.stringify(h))}}
+  const f=Store.balancesAt(U.today());for(const x of S.accounts)if(Math.abs(f[x.id].bal-a[x.id].bal)>.005)o.push('다시 계산 '+x.name);
+  const to=U.today(),from=U.addDays(to,-60),w=Store.breakdown(from,to),fl=Store.flow(from,to,{refund:true}),d=Store.totalKRWAt(to).total-Store.totalKRWAt(U.addDays(from,-1)).total;
+  return o}"""
+with sync_playwright() as p:
+    exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
+    for seed in range(N):
+        R = random.Random(1000 + seed); errs = []; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True, accept_downloads=True); c.route('**/accounts.google.com/**', lambda r: r.abort()); pg = c.new_page(); pg.set_default_timeout(8000); pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('dialog', lambda d: d.dismiss())
+        pg.goto(URL); pg.wait_for_selector('#view > *'); pg.evaluate('()=>loadSample()'); pg.wait_for_timeout(500); pg.evaluate("()=>{window.print=()=>{};S.settings.fs=['m','l','xl'][%d]}" % (seed % 3)); trail = []
+        for k in range(STEPS):
+            if k % 40 == 0: pg.evaluate("t=>{closeSheets();home(t)}", R.choice(['assets', 'assets', 'assets', 'cal', 'list', 'stats', 'budget']))
+            try: r = pg.evaluate(STEP, [R.random(), R.random(), R.random(), R.random() < .6])
+            except Exception as e: errs.append('멈춤 ' + str(e)[:160]); r = ['?', '?']
+            trail.append(r[1]); seen[r[1]] = seen.get(r[1], 0) + 1; total += 1
+            if k % 4 == 0: pg.wait_for_timeout(15)
+            try: o = pg.evaluate(CHECK)
+            except Exception as e: o = ['확인 중 ' + str(e)[:200]]
+            if o or errs: bad.append((seed, k, trail[-6:], o + errs)); print('FAIL', *bad[-1], flush=True); break
+        else:
+            a = pg.evaluate("async()=>{closeSheets();await Store.flush();return [S.txs.length,S.accounts.length,Math.round(Store.totalKRWAt(U.today()).total)]}"); pg.reload(); pg.wait_for_selector('#view > *'); pg.wait_for_timeout(300); z = pg.evaluate("()=>[S.txs.length,S.accounts.length,Math.round(Store.totalKRWAt(U.today()).total)]")
+            if a != z or errs: bad.append((seed, a, z, errs)); print('FAIL 다시 열면 달라짐', *bad[-1], flush=True)
+        c.close()
+    b.close()
+print(f'{N}명이 {total:,}번 누름, 서로 다른 단추와 칸 {len(seen)}가지, 문제 {len(bad)}건'); print('  많이 누른 것:', ', '.join(f'{k} {v}' for k, v in sorted(seen.items(), key=lambda x: -x[1])[:25])); sys.exit(1 if bad else 0)

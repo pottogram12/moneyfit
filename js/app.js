@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -155,6 +155,7 @@ function txRow(t, where) {             // where: 찾기 결과처럼 어느 계�
   else if (t.kind === 'price') { icon = 'up'; title = '시세 갱신'; sub = [at, changed(t)]; amt = won((Store.balanceAfter(t.id) || 0) * (t.rate || 1)); cls = 'soft'; }
   else if (t.kind === 'sell') { icon = 'up'; title = memo || (a ? kindOf(a).sell : '') || '매도'; sub = [`매도 ${t.amount < 0 ? '손실' : '이익'}`, at]; amt = signed(t.krw); cls = t.amount < 0 ? 'red' : 'inc'; }
   else { const val = t.kind === 'valuation'; icon = val ? 'up' : 'fix'; title = memo || (val ? (a && kindOf(a).value) || '평가금액' : '잔액 맞추기'); sub = [at, changed(t)]; amt = won(t.amount * (t.rate || 1)); cls = 'soft'; }
+  if (t.kind === 'sell' && hidden()) { sub = ['매도', where && at]; cls = 'soft'; }      // 금액을 가리면 이익인지 손실인지도 가린다
   if (t.rid && where) sub.push('자동 기록');
   if (t.date > U.today()) sub.push('예정');
   sub = sub.filter(Boolean).join(', ');
@@ -197,6 +198,7 @@ function ledger(list, acct, limit) {
       else if (t.kind === 'price') { name = '시세 갱신'; sub = changed(t); amt = F(Store.balanceAfter(t.id) || 0); cls = 'soft'; }
       else if (t.kind === 'sell') { name = memo || kindOf(acct).sell || '매도'; sub = `매도 ${t.amount < 0 ? '손실' : '이익'}`; amt = (t.amount < 0 ? '-' : '+') + F(Math.abs(t.amount)); cls = t.amount < 0 ? 'red' : 'inc'; }
       else if (t.kind === 'valuation' || t.kind === 'adjust') { name = memo || (t.kind === 'valuation' ? kindOf(acct).value || '평가금액' : '잔액 맞추기'); sub = changed(t); amt = F(t.amount); cls = 'soft'; }
+      if (t.kind === 'sell' && hidden()) { sub = '매도'; amt = '•••••'; cls = 'soft'; }
       if (t.date > U.today()) sub = [sub, '예정'].filter(Boolean).join(', ');
       return `<button class="tx" data-act="tx" data-id="${esc(t.id)}" aria-label="${U.fmtDate(t.date)}, ${name}, ${amt}"><span class="d num">${day}</span><span class="t"><span class="ellip" style="display:block">${name}</span>${sub ? `<small class="ellip">${sub}</small>` : ''}</span><span class="a num ${cls}">${amt}</span></button>`;
     }).join('')}</section>`;

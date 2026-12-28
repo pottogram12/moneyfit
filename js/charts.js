@@ -10,7 +10,7 @@ const Charts = (() => {
     const lo = Math.min(...v), hi = Math.max(...v), y = v.map(x => hi === lo ? 45 : 78 - (x - lo) / (hi - lo) * 58), n = pts.length, X = k => (k + .5) / n * 100;
     const path = y.map((q, k) => `${k ? 'L' : 'M'}${(X(k) * 6).toFixed(1)} ${q.toFixed(1)}`).join(' ');
     const d = i ? v[i] - v[i - 1] : null;
-    return `<div class="between lhead num">${quiet && i === n - 1 ? '' : `<b>${U.esc(pts[i].label)} ${fmt(v[i])}</b>`}<span>${d === null ? '' : `${U.esc(pts[i - 1].label)}보다 ${d >= 0 ? '+' : '-'}${fmt(Math.abs(d))}`}</span></div>
+    return `<div class="between lhead num">${quiet && i === n - 1 ? '' : `<b>${U.esc(pts[i].label)} ${fmt(v[i])}</b>`}<span>${d === null ? '' : `${U.esc(pts[i - 1].label)}보다 ${fmt(1).includes('•') ? '' : d >= 0 ? '+' : '-'}${fmt(Math.abs(d))}`}</span></div>
       <div class="chart" role="group" aria-label="${U.esc(word)}"><svg aria-hidden="true" viewBox="0 0 600 100" preserveAspectRatio="none"><path d="${path} L${(X(n - 1) * 6).toFixed(1)} 100 L${(X(0) * 6).toFixed(1)} 100 Z" fill="var(--m0)"/><path d="${path}" fill="none" stroke="var(--m2)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
       ${y.map((q, k) => `<i class="${k === i ? 'on' : ''}" style="left:${X(k).toFixed(2)}%;top:${(q * .72).toFixed(1)}px"></i>`).join('')}
       <div class="taps" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${pts.map((p, k) => `<button data-act="point" data-c="${id}" data-i="${k}" aria-pressed="${k === i}" aria-label="${U.esc(p.label)} ${fmt(p.value)}"><span class="${k === i ? 'on' : ''}">${U.esc(p.short || p.label)}</span></button>`).join('')}</div></div>`;

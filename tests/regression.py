@@ -190,9 +190,9 @@ with sync_playwright() as p:
         before = pg.evaluate(snap); root['dir'] = NEW; ver = lambda: pg.evaluate("()=>typeof APP_VERSION==='undefined'?'1.0':APP_VERSION"); steps = []
         for _ in range(4):
             go(pg); pg.wait_for_timeout(3000); steps.append(ver())
-            if steps[-1] == '2.3.1': break
-        check(f'{name} → 2.3.1 기록이 그대로', steps[-1] == '2.3.1' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.3.1 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.3.1 새 기록 저장', count(pg) == 301)
-        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.3.1 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
+            if steps[-1] == '2.3.2': break
+        check(f'{name} → 2.3.2 기록이 그대로', steps[-1] == '2.3.2' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.3.2 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.3.2 새 기록 저장', count(pg) == 301)
+        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.3.2 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
     errs = [e for e in errs if e != 'full']      # 'full'은 QA-1b에서 일부러 낸 오류
     check('화면 오류 없음', not errs, errs[:3]); b.close()
 bad = [n for n, ok in R if not ok]; print(f'\n{len(R)-len(bad)}/{len(R)} 통과'); sys.exit(1 if bad else 0)
