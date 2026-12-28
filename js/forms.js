@@ -207,7 +207,7 @@ const toOptions = (list, on, none) => `${none ? `<option value="">${none}</optio
 function sellForm(accountId, t) {
   const a = Store.account(t ? t.accountId : accountId); if (!a) { if (t) deleteTx(t); return; }
   const cur = a.currency, k = kindOf(a), stock = a.type === 'invest', r = assetRows().find(x => x.a.id === a.id), left = r.basis + r.sold, to = sameCur(a);
-  let win = t ? t.amount >= 0 : true, whole = !t && ['estate', 'other'].includes(a.type), typed = !!t;
+  let touched = false, win = t ? t.amount >= 0 : true, whole = !t && ['estate', 'other'].includes(a.type), typed = !!t;
   const money = (id, label, hint = '', ph = '0', v = '') => `<div class="field" id="${id}_box"><label for="${id}" id="${id}_l">${label}</label><div class="sfx"><input id="${id}" class="num" inputmode="${modeOf(cur)}" autocomplete="off" placeholder="${ph}" value="${v}"><span class="u">${unitOf(cur)}</span></div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
   openSheet('매도 기록', `<p class="dim" style="margin:2px 0 10px">팔아서 난 이익이나 손실을 적어 주세요.${stock ? ' 증권사 앱의 ‘실현손익¹’ 금액이에요.' : a.type === 'estate' ? ' 전세 보증금은 돌려받은 돈을 ‘판 금액’에 적으면 돼요.' : ''}</p>
     ${t ? '' : `<div class="set"><span class="t">전부 팔았어요<small>계좌에 남은 것이 없을 때 켜 주세요</small></span><button class="toggle" id="s_all" role="switch" aria-label="전부 팔았어요"></button></div>
@@ -216,7 +216,7 @@ function sellForm(accountId, t) {
     ${money('s_amt', '', '', '0', t ? U.maskNumber(String(Math.abs(t.amount)), true) : '')}
     <div class="field"><label for="s_memo">${stock || a.type === 'bond' ? '종목 이름' : '메모'}</label><input id="s_memo" autocomplete="off" placeholder="적지 않아도 돼요" value="${t ? esc(t.memo) : ''}"></div>
     <div class="field"><label for="s_date">판 날짜</label><input type="date" id="s_date" value="${t ? t.date : U.today()}"></div>
-    ${t ? '' : money('s_now', `지금 계좌 ${k.value}`, '판 돈은 이 계좌에 남아 있는 것으로 봐요. 통장으로 옮겼다면 ‘이체’로 적어 주세요.', '바뀌었으면 적어 주세요')}
+    ${t ? '' : money('s_now', `팔고 난 뒤 계좌 ${k.value}`, '남은 종목과 판 돈을 더한 금액이에요. 채워진 금액이 증권사 앱과 다르면 고쳐 주세요.', '바뀌었으면 적어 주세요')}
     ${stock ? '<p class="hint" style="margin-top:14px">¹ 주식을 실제로 팔아서 확정된 이익이나 손실</p>' : ''}
     <div class="foot"><div class="row">${t ? '<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>' : ''}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
     const q = s => box.querySelector(s), amt = q('#s_amt'), now = q('#s_now'), got = q('#s_got'), all = q('#s_all');
@@ -224,8 +224,16 @@ function sellForm(accountId, t) {
       U.$$('[data-k]', q('#s_kind')).forEach(b => { const on = (b.dataset.k === '1') === win; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); q('#s_amt_l').textContent = win ? '이익' : '손실';
       if (all) { all.classList.toggle('on', whole); all.setAttribute('aria-checked', whole); q('#s_got_box').hidden = q('#s_to_box').hidden = !whole; q('#s_now_box').hidden = whole; }
     };
-    q('#s_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { win = b.dataset.k === '1'; paint(); } };
-    bindAmount(amt, { on: () => { typed = true; } }); if (now) bindAmount(now);
+    q('#s_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { win = b.dataset.k === '1'; paint(); guess(); } };
+    // 평가금액을 고친 지 하루가 넘었고 이번 이익이나 손실이 거기에 다 들어 있지 않으면, 팔고 난 뒤 금액을 계산해 채워 준다.
+    // 다른 종목의 손익이 섞여 방향이 반대면 알 수 없으므로 비워 둔다
+    const guess = () => {
+      if (!now || touched) return; const v = U.unmask(amt.value) * (win ? 1 : -1), open = r.gain - r.sold;
+      const off = q('#s_date').value === U.today() && r.last < U.today() && v && (v > 0 ? open > -.004 && open < v - .004 : open < .004 && open > v + .004);
+      now.value = off ? U.maskNumber(String(+(r.bal + v - open).toFixed(2)), true) : '';
+    };
+    bindAmount(amt, { on: () => { typed = true; guess(); } }); if (now) bindAmount(now, { on: () => { touched = true; } });
+    q('#s_date').addEventListener('change', guess);
     // 전부 팔았으면 판 금액에서 산 금액을 빼서 이익이나 손실을 먼저 채워 준다. 고칠 수 있다
     if (got) bindAmount(got, { on: () => { if (typed) return; const d = U.unmask(got.value) - left; win = d >= 0; amt.value = got.value ? U.maskNumber(String(+Math.abs(d).toFixed(2)), true) : ''; paint(); } });
     if (all) all.onclick = () => { whole = !whole; paint(); };
@@ -507,7 +515,7 @@ PAGES.help = () => {
     ${q('카드로 쓴 돈은 어떻게 적나요?', '계좌 종류에서 ‘카드 대금·빚’을 하나 만들고, 카드로 쓴 지출의 출금 계좌로 골라 주세요. 카드 대금이 빠져나간 날에는 통장에서 카드로 ‘이체’를 적으면 두 번 빠지지 않아요.')}
     ${q('교통비 환급은 어떻게 적나요?', '수입에서 ‘환급’을 고르고 돈을 쓴 달을 정해 주세요. 통장에는 받은 날 들어오고, 지출은 돈을 쓴 달에서 줄어요.')}
     ${q('주식은 매일 적어야 하나요?', '아니요. 가끔 자산에서 ‘평가금액 갱신’을 누르고 증권사 앱에 보이는 금액만 적어 주세요. 주식을 사려고 보낸 돈은 ‘이체’로 적어요.')}
-    ${q('주식을 팔면 어떻게 적나요?', '자산에서 주식 계좌를 열고 ‘매도 기록’을 눌러 이익이나 손실을 적어 주세요. 통계에 따로 모여요. 수입·지출·순저축에는 들어가지 않고, 팔지 않은 주식의 값이 오르내린 것은 이익이나 손실로 치지 않아요. 채권과 부동산도 같은 방법으로 적어요.')}
+    ${q('주식을 팔면 어떻게 적나요?', '자산에서 주식 계좌를 열고 ‘매도 기록’을 눌러 이익이나 손실을 적어 주세요. 통계의 ‘투자수익’에 모여요. 수입과 지출에는 들어가지 않고, 팔지 않은 주식의 값이 오르내린 것은 이익이나 손실로 치지 않아요. 채권과 부동산도 같은 방법으로 적어요.')}
     ${q('예금 만기는 어떻게 되나요?', '예금·적금 계좌를 열고 ‘만기·이자 정하기’에서 만기일과 이율을 적어 주세요. 이자와 세금을 계산해 두었다가 만기일에 알려드려요. 받은 금액을 확인하면 이자는 수입으로, 원금은 이체로 기록돼요. 저절로 기록하게 할 수도 있어요.')}
     ${q('휴대폰을 바꾸려면?', '전체 메뉴의 백업·복원에서 파일을 저장하고, 새 휴대폰에서 그 파일을 불러와 주세요.')}</div>`;
 };

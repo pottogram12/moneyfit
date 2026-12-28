@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -314,22 +314,23 @@ function tabStats() {
     return { label: u === 'day' ? `${+x.from.slice(8)}일` : u === 'week' ? `${U.fmtDateShort(x.from)} 주` : x.label, short: u === 'day' ? `${+x.from.slice(8)}일` : u === 'week' ? U.fmtDateShort(x.from) : u === 'year' ? x.from.slice(0, 4) : x.label, value: App.metric === 'total' ? Store.totalKRWAt(end).total : App.metric === 'income' ? g.income : g.expense };
   });
   const cash = S.txs.filter(t => t.kind === 'refund' && t.date >= p.from && t.date <= to && (Store.account(t.accountId) || {}).include !== false), g = Store.flow(p.from, to, { refund: false });
-  const move = g.net + U.sum(cash.map(t => t.krw)), rest = a1 - a0 - move - why.valuation - why.fx - why.adjust - why.opening;
-  const lines = [['모은 돈', move], ['자산 가격 변동', why.valuation], ['환율 변동', why.fx], ['잔액 맞추기', why.adjust], ['새로 등록한 계좌', why.opening], ['합계에서 뺀 계좌와 오간 돈', rest]].filter((x, i) => !i || Math.abs(x[1]) >= 1);
+  const move = g.net + U.sum(cash.map(t => t.krw)), gained = (x => x.win - x.lose)(Store.sales(p.from, to)), rest = a1 - a0 - move - why.valuation - why.fx - why.adjust - why.opening;
+  const lines = [['모은 돈', move], ['투자수익', gained], [gained ? '아직 안 판 자산의 가격 변동' : '자산 가격 변동', why.valuation - gained], ['환율 변동', why.fx], ['잔액 맞추기', why.adjust], ['새로 등록한 계좌', why.opening], ['합계에서 뺀 계좌와 오간 돈', rest]].filter((x, i) => !i || Math.abs(x[1]) >= 1);
   const old = !S.settings.refundAsked && S.txs.some(t => t.kind === 'income' && t.categoryId === 'i_refund');
   const goTo = x => (x.c ? `data-act="catList" data-id="${esc(x.c.id)}" data-from="${p.from}" data-to="${to}"` : 'disabled'), pct = (x, all) => Math.round(x.value / all * 100) + '%';
   const rowsOf = (xs, all, dots) => xs.map(x => `<button class="li cat" ${goTo(x)}>${dots ? `<i style="background:${x.color}"></i>` : ''}<span class="t">${esc(x.label)}</span><span class="p num">${pct(x, all)}</span><span class="a num">${won(x.value)}</span></button>`).join('');
-  const all = U.sum(exp.map(x => x.value)), tone = Charts.group(exp), sold = Store.sales(p.from, to); exp.forEach((x, i) => { const c = tone.find(y => y.label === x.label && y.c === x.c); x.color = c ? c.color : 'var(--gray)'; });
+  const all = U.sum(exp.map(x => x.value)), tone = Charts.group(exp), sold = Store.sales(p.from, to), invested = sold.win - sold.lose; exp.forEach((x, i) => { const c = tone.find(y => y.label === x.label && y.c === x.c); x.color = c ? c.color : 'var(--gray)'; });
   const lead = f.income > 0, more = exp.slice(1, App.allCats ? 99 : 5);
-  return `<div class="top wood"><div class="bar1"><div>${ib('move', 'left', '이전 기간', 'data-v="-1"')}<h1><small>${p.year || '&nbsp;'}</small>${p.label}${u === 'month' ? ' 통계' : ''}</h1>${ib('move', 'right', '다음 기간', 'data-v="1"')}</div><div>${menuBtn()}</div></div></div>
+  return `<div class="top wood"><div class="bar1"><div>${ib('move', 'left', '이전 기간', 'data-v="-1"')}<h1>${p.year ? `<small>${p.year}</small>` : ''}${p.label}${u === 'month' ? ' 통계' : ''}</h1>${ib('move', 'right', '다음 기간', 'data-v="1"')}</div><div>${menuBtn()}</div></div></div>
     <div class="blk">${seg('unit', [['day', '일'], ['week', '주'], ['month', '월'], ['year', '년']], u)}
       <div class="hero" style="margin-top:26px"><span>${lead ? '순저축' : '지출'}</span><b class="big num ${lead && f.net < 0 ? 'red' : ''}">${lead ? signed(f.net) : won(f.expense)}</b>
-      ${lead ? `<div class="big-bar plain">${Charts.bar(f.expense, f.income, f.net < 0)}</div><div class="between ends num"><span>지출 ${won(f.expense)}</span><span>수입 ${won(f.income)}</span></div>` : ''}${f.refund ? `<p class="hint">지출은 환급 ${won(f.refund)}을 뺀 금액이에요.</p>` : ''}</div></div>
+      ${lead ? `<div class="big-bar plain">${Charts.bar(f.expense, f.income, f.net < 0)}</div><div class="between ends num"><span>지출 ${won(f.expense)}</span><span>수입 ${won(f.income)}</span></div>` : ''}${f.refund ? `<p class="hint">지출은 환급 ${won(f.refund)}을 뺀 금액이에요.</p>` : ''}</div>
+      ${sold.count && lead ? facts([['투자수익', signed(invested), invested < 0 ? 'red' : ''], ['순저축과 투자수익', `<b>${signed(f.net + invested)}</b>`]]) : ''}</div>
     ${old ? `<div class="blk"><div class="alert" style="margin:0"><span class="grow">예전 환급 기록을 돈을 쓴 달의 지출에서 뺄 수 있어요.</span><button class="btn sm" data-act="page" data-v="refunds">보기</button></div></div>` : ''}
     <div class="blk"><h2>가장 많이 쓴 곳</h2>${exp.length ? `<button class="topcat" ${goTo(exp[0])}>${Charts.donut(tone)}<span class="grow"><span class="ellip">${esc(exp[0].label)}</span><b class="num">${won(exp[0].value)}</b><small>지출의 ${pct(exp[0], all)}</small></span></button>${rowsOf(more, all, true)}${!App.allCats && exp.length > 5 ? `<button class="lnk" data-act="allCats">나머지 ${exp.length - 5}개 보기</button>` : ''}` : '<p class="dim" style="padding:6px 0">이 기간에는 지출이 없어요.</p>'}</div>
     <div class="blk">${seg('metric', [['expense', '지출'], ['income', '수입'], ['total', '총자산']], App.metric)}${Charts.line('stats', pts, App.pts.stats, n2 => won(n2), '기간별 금액')}</div>
     ${inc.length ? `<div class="blk"><h2>수입</h2>${rowsOf(inc, f.income)}</div>` : ''}
-    ${sold.count ? `<div class="blk"><div class="between"><h2>매도${sold.win && sold.lose ? '' : sold.lose ? ' 손실' : ' 이익'}</h2><b class="num ${sold.win < sold.lose ? 'red' : ''}">${signed(sold.win - sold.lose)}</b></div>${(sold.win && sold.lose ? [['이익', sold.win, 1], ['손실', sold.lose, -1]] : []).map(([k, v, d]) => `<div class="li"><span class="t">${k}</span><span class="a num ${d < 0 ? 'red' : ''}">${signed(v * d)}</span></div>`).join('')}<p class="hint">수입·지출·순저축에는 넣지 않아요.</p></div>` : ''}
+    ${sold.count ? `<div class="blk"><div class="between"><h2>투자수익</h2><b class="num ${invested < 0 ? 'red' : ''}">${signed(invested)}</b></div>${(sold.win && sold.lose ? [['판 이익', sold.win, 1], ['판 손실', sold.lose, -1]] : []).map(([k, v, d]) => `<div class="li"><span class="t">${k}</span><span class="a num ${d < 0 ? 'red' : ''}">${signed(v * d)}</span></div>`).join('')}<p class="hint">주식, 채권, 부동산을 팔아서 난 이익과 손실이에요. 수입과 지출에는 넣지 않아요.</p></div>` : ''}
     <div class="blk"><div class="between"><h2>총자산 변화</h2><b class="num">${signed(a1 - a0)}</b></div>${lines.map(([k, v]) => `<div class="li"><span class="t">${k}</span><span class="a num ${v < 0 ? 'red' : ''}">${signed(v)}</span></div>`).join('')}</div>
     <div class="blk"><button class="btn line" style="width:100%" data-act="export">엑셀로 내보내기</button></div>`;
 }
