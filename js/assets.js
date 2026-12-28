@@ -46,7 +46,7 @@ function startLots(id) {
     <p class="hint">지금 계좌에 적힌 ${FA(a, bal)}은 그대로예요. 종목을 등록하고 남은 금액은 예수금¹으로 봐요.<br>¹ 종목을 사고 남아 있는 현금</p>
     <div class="foot"><button class="btn cta wood" data-act="hold" data-id="${esc(id)}">이미 가진 종목 등록</button><button class="btn line" style="width:100%;margin-top:10px" data-act="buy" data-id="${esc(id)}">새로 산 종목 적기</button></div>`);
 }
-const stockPick = (a, sid, held) => { const xs = lotsOf(a, Store.balances()[a.id]).filter(x => !held || x.qty > 0 || x.id === sid).sort((x, y) => y.val - x.val); return { xs, html: `<select id="k_sid">${xs.map(x => `<option value="${esc(x.id)}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)}${held && !hidden() ? ` (${qtyText(x.qty)})` : ''}</option>`).join('')}${held ? '' : `<option value="" ${sid || !xs.length ? '' : ''}>새 종목</option>`}</select>` }; };
+const stockPick = (a, sid, held) => { const xs = lotsOf(a, Store.balances()[a.id]).filter(x => !held || x.qty > 0 || x.id === sid).sort((x, y) => y.val - x.val); return { xs, html: `<select id="k_sid">${xs.map(x => `<option value="${esc(x.id)}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)}${held && !hidden() ? ` (${qtyText(x.qty)})` : ''}</option>`).join('')}${held ? '' : '<option value="">새 종목</option>'}</select>` }; };
 const sameName = (a, n) => (a.stocks || []).find(x => x.name === n);
 const doneStock = (msg = '저장했어요') => Store.flush().then(() => { closeSheets(); render(); toast(msg); }, () => { closeSheets(); render(); saveErrorSheet(); });
 const shortSay = s => toast(`${U.fmtDay(s.date)}에는 ${qtyText(s.qty)}만 가지고 있었어요`);

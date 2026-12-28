@@ -518,7 +518,7 @@ const Store = (() => {
     else {
       const x = s.h[t.sid] || (s.h[t.sid] = { qty: 0, cost: 0, price: 0, val: 0, sold: 0 }), q = fin(t.qty), p = fin(t.price), fee = fin(t.fee);
       if (t.kind === 'buy') { const paid = cash(cur, q * p) + fee; c -= paid; x.cost = cash(cur, x.cost + paid); x.qty += q; x.price = p; x.val = cash(cur, x.qty * p); }
-      else if (t.kind === 'hold') { const v = cash(cur, q * fin(t.now)), was = x.val; x.cost = cash(cur, x.cost + cash(cur, q * p)); x.qty += q; x.price = fin(t.now); x.val = was ? cash(cur, x.qty * x.price) : v; c -= x.val - was; }
+      else if (t.kind === 'hold') { const v = cash(cur, q * fin(t.now)), was = x.val; x.cost = cash(cur, x.cost + cash(cur, q * p)); x.qty += q; x.price = fin(t.now); x.val = was ? cash(cur, x.qty * x.price) : v; c -= x.val - was; s.lastValued = t.date; }
       else if (t.kind === 'split') { const r = fin(t.ratio) || 1; x.qty *= r; x.price /= r; }
       else { const part = x.qty > 0 ? (q >= x.qty - 1e-9 ? x.cost : cash(cur, x.cost * q / x.qty)) : 0; c += cash(cur, q * p) - fee; s.sold = (s.sold || 0) + t.amount; x.sold += t.amount; x.gain = cash(cur, cash(cur, q * p) - fee - part); x.cost = cash(cur, x.cost - part); x.qty -= q; if (Math.abs(x.qty) < 1e-9) { x.qty = 0; x.cost = 0; } x.price = p; x.val = cash(cur, x.qty * p); }
       x.qty = +x.qty.toFixed(9);

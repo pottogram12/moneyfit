@@ -89,13 +89,13 @@ with sync_playwright() as p:
     SUM = '''async()=>{await Store.flush();await Store.refreshOthers();const o={...Store.others(),[Store.book()]:Store.get()},D=[0,20,45,70,100,130,160,199].map(n=>U.addDays(U.today(),-n)),r={tot:D.map(()=>0),in:0,out:0,back:0,win:0,lose:0,n:0,acc:{},rules:0};Store.bookList().forEach(b=>inBook(o[b.id],()=>{D.forEach((d,i)=>{r.tot[i]+=Store.totalKRWAt(d).total});const a='2026-01-01',z='2027-12-31',f=Store.flow(a,z),s=Store.sales(a,z),w=Store.balances();r.in+=f.income;r.out+=f.expense;r.back+=f.refund;r.win+=s.win;r.lose+=s.lose;r.rules+=S.recurring.length;S.accounts.forEach(x=>{r.acc[x.name]=[+w[x.id].bal.toFixed(2),+w[x.id].basis.toFixed(2),+w[x.id].sold.toFixed(2)]});r.n+=S.txs.reduce((k,t)=>k+(t.kind==='move'?.5:1),0)}));['in','out','back','win','lose'].forEach(k=>{r[k]=Math.round(r[k])});r.tot=r.tot.map(Math.round);r.acc=Object.entries(r.acc).sort();return r}'''
     for seed in range(4):
         rnd = random.Random(seed); c, pg = ctx('2026-12-26T12:00:00+09:00'); ev(pg, "()=>loadSample()"); wait(pg, 500); a0 = ev(pg, SUM); names = [x[0] for x in a0['acc']]; ev(pg, "async()=>{await Store.createBook({name:'사업',first:'개인',categories:kindCats('biz')});await Store.createBook({name:'모임',categories:kindCats('club')});S=Store.get()}"); ok = True; why = ''
-        for k in range(24):
+        for k in range(16 + len(names)):
             nm = rnd.choice(names); to = rnd.randrange(3) if k < 16 else 0
             if k >= 16: nm = names[(k - 16) % len(names)]
             ev(pg, "async([n,i])=>{await Store.flush();await Store.refreshOthers();const e=Object.entries({...Store.others(),[Store.book()]:Store.get()}).find(([,d])=>d.accounts.some(a=>a.name===n)),to=Store.bookList()[i].id;if(e[0]===to)return;if(e[0]!==Store.book()){await Store.openBook(e[0]);S=Store.get()}Store.moveAccount(S.accounts.find(a=>a.name===n).id,to);await Store.flush()}", [nm, to])
             a1 = ev(pg, SUM); d = [q for q in a0 if q != 'rules' and a0[q] != a1[q]]
             if d and ok: ok = False; why = (k, nm, to, d, [a0[d[0]], a1[d[0]]])
-        last = ev(pg, "async()=>{await Store.openBook(Store.bookList()[0].id);S=Store.get();const o=Object.values(Store.others());return [o.reduce((n,d)=>n+d.txs.length+d.accounts.length,0),S.txs.filter(t=>t.kind==='move').length,new Set(S.txs.map(t=>t.id)).size===S.txs.length]}"); check(f'계좌 옮기기 24번 (씨앗 {seed}): 날마다의 총자산, 원금, 수입, 지출, 매도, 기록 수가 그대로', ok, why); check(f'모두 한 장부로 모으면 장부 이동이 하나도 남지 않음 (씨앗 {seed})', last == [0, 0, True], last); c.close()
+        last = ev(pg, "async()=>{await Store.openBook(Store.bookList()[0].id);S=Store.get();const o=Object.values(Store.others());return [o.reduce((n,d)=>n+d.txs.length+d.accounts.length,0),S.txs.filter(t=>t.kind==='move').length,new Set(S.txs.map(t=>t.id)).size===S.txs.length]}"); check(f'계좌를 이리저리 옮기기 (씨앗 {seed}): 날마다의 총자산, 원금, 수입, 지출, 매도, 기록 수가 그대로', ok, why); check(f'모두 한 장부로 모으면 장부 이동이 하나도 남지 않음 (씨앗 {seed})', last == [0, 0, True], last); c.close()
 
     # ------------------------------------------------ 무작위 사용자: 장부 세 개에 아무 일이나 하고, 따로 적어 둔 정답과 견준다
     bad = []; ops = 0

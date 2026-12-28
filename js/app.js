@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -139,7 +139,7 @@ const kv = (k, v, cls = '') => `<div class="kv">${k}<b class="num ${cls}">${v}</
 const seg = (act, list, on, cls = '') => `<div class="seg ${cls}" role="group">${list.map(([k, n]) => `<button class="${k === on ? 'on' : ''}" data-act="${act}" data-v="${k}" aria-pressed="${k === on}">${n}</button>`).join('')}</div>`;
 // 이름 왼쪽, 지금 값 오른쪽. 메뉴와 설정이 같은 모양을 쓴다
 const nav = (act, data, title, value = '', icon = '', cls = '') => `<button class="li nav ${cls}" data-act="${act}" ${data}>${icon ? Icon.svg(icon, 24, 1.9) : ''}<span class="t">${title}</span><span class="v num">${value}</span>${Icon.svg('next', 18, 2)}</button>`;
-const facts = rows => `<dl class="facts num">${rows.filter(Boolean).map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="${cls || ''}">${v}</dd></div>`).join('')}</dl>`;
+const facts = rows => { const xs = rows.filter(Boolean); return xs.length ? `<dl class="facts num">${xs.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="${hidden() && String(v).includes('•') ? '' : cls || ''}">${v}</dd></div>`).join('')}</dl>` : ''; };   // 금액을 가리면 빨간색도 숨긴다
 const li = (act, data, icon, title, sub, right) => `<button class="li" data-act="${act}" ${data}>${Icon.chip(icon)}<span class="t">${title}${sub ? `<small>${sub}</small>` : ''}</span>${right || Icon.svg('next', 20, 2.2)}</button>`;
 
 /* 기록 한 줄 */
@@ -366,7 +366,7 @@ PAGES.catList = p => {
 
 /* ---------- 자산 ---------- */
 const kindOf = a => ACCT_TYPES[a.type] || ACCT_TYPES.other, isInvest = a => !!kindOf(a).value;
-const canValue = r => isInvest(r.a) && !!(r.bal || !r.sold);   // 다 팔고 비어 있는 계좌는 갱신 대상이 아니다
+const canValue = r => isInvest(r.a) && (hasLots(r.a) ? Object.values(r.h || {}).some(x => x.qty > 0) : !!(r.bal || !r.sold));   // 다 팔고 비어 있는 계좌는 갱신 대상이 아니다
 function assetRows() {
   const st = Store.balances();
   return S.accounts.map(a => { const r = Store.rate(a.currency), s = st[a.id]; return { a, bal: s.bal, krw: s.bal * r, basis: s.basis, gain: s.gain, sold: s.sold, h: s.h, last: s.lastValued || a.openingDate, noRate: !r }; });

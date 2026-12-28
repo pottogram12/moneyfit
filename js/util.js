@@ -24,7 +24,7 @@ const U = (() => {
     if (code === 'KRW') return won(n);
     const c = CURRENCIES[code] || { symbol: '', digits: 2 };
     const d = code === 'KRW' ? 0 : c.digits;
-    return c.symbol + comma(n, d);
+    return (n < 0 && Math.round(-n * 10 ** d) ? '-' : '') + c.symbol + comma(Math.abs(n), d);      // -$12.30
   }
   // 축약 (그래프 축)
   function abbr(n) {
