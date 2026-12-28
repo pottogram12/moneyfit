@@ -1,7 +1,7 @@
 // 2.0에서 새로 생긴 규칙만 하나씩 확인한다: 첫 평가금액, 환급, 고정 지출·수입, 백업
 // 사용법: node tests/rules.js
 const fs = require('fs'), vm = require('vm'), path = require('path'); process.env.TZ = 'Asia/Seoul';
-const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['util', 'holiday', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday};', script = new vm.Script(src);
+const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday,Term};', script = new vm.Script(src);
 let ok = 0, bad = 0; const check = (n, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { bad++; } console.log((x === y ? 'PASS ' : 'FAIL ') + n + (x === y ? '' : `  나온 값 ${x}  맞는 값 ${y}`)); };
 function world(day, mem = {}) {
   let now = Date.parse(day + 'T20:00:00+09:00'); class FD extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
@@ -37,6 +37,16 @@ function world(day, mem = {}) {
   S.addTx({ kind: 'sell', accountId: a.id, amount: 200000 }); const l = S.addTx({ kind: 'sell', accountId: a.id, amount: -50000 }); check('매도는 잔액과 총자산을 바꾸지 않음', JSON.stringify([S.balances()[a.id].bal, S.totalKRWAt('2027-03-31').total, S.breakdown('2027-03-01', '2027-03-31')]) === before, true);
   check('매도 이익과 손실을 따로 셈', S.sales('2027-03-01', '2027-03-31'), { win: 200000, lose: 50000, count: 2 }); const f = S.flow('2027-03-01', '2027-03-31'); check('매도는 수입·지출·순저축에 없음', [f.income, f.expense, f.net], [0, 0, 0]);
   S.updateAccount(a.id, { include: false }); check('합계에서 뺀 계좌의 매도는 세지 않음', S.sales('2027-03-01', '2027-03-31').count, 0); S.updateAccount(a.id, { include: true }); S.removeTx(l.id); check('매도 기록을 지우면 되돌아감', S.balances()[a.id].sold, 200000); }
+// ---- 예금·적금 만기 ----
+{ const { Term: T, Store: S } = world('2027-03-10'), t = (o = {}) => ({ mode: 'deposit', start: '2026-03-02', end: '2027-03-02', rate: 3, comp: 'simple', tax: 15.4, monthly: 0, ...o }), c = (o, p = 1e7) => { const r = T.calc(t(o), p); return [r.gross, r.tax, r.net, r.total]; };
+  check('만기 1년 단리', c(), [300000, 46200, 253800, 10253800]); check('만기 10원 아래 세금은 버림', c({ rate: 3.1 }, 1234567), [38271, 5880, 32391, 1266958]);
+  check('만기 월복리', c({ comp: 'compound' }), [304159, 46830, 257329, 10257329]); check('만기 비과세', c({ tax: 0 }), [300000, 0, 300000, 10300000]); check('만기 세율 직접', c({ tax: 5 }), [300000, 15000, 285000, 10285000]);
+  check('만기 6개월', c({ end: '2026-09-02' }), [150000, 23100, 126900, 10126900]); check('만기 날수로 계산', c({ end: '2026-06-10' })[0], 82191); check('만기 말일끼리도 꽉 찬 달', T.months('2027-08-31', '2028-02-29'), { n: 6, whole: true });
+  { const r = T.calc(t({ mode: 'saving', rate: 4, monthly: 300000 }), 0); check('적금 12번 단리', [r.count, r.put, r.gross, r.tax, r.total], [12, 3600000, 78000, 12010, 3665990]); }
+  { const r = T.calc(t(), 1000, 2); check('외화 예금은 센트까지', [r.gross, r.tax, r.total], [30, 4.62, 1025.38]); }
+  check('이상한 만기 정보는 버림', [T.clean({ start: '<img>', end: '2027-01-01', rate: 3, tax: 0 }), T.clean({ ...t(), rate: 'x' }), T.clean({ ...t(), end: '2026-01-01' }), T.clean({ ...t(), mode: '<b>', x: 1 }).mode], [null, null, null, 'deposit']);
+  const a = S.addAccount({ name: '예금', type: 'save', opening: 1e7, term: t() }); check('만기가 지나면 알림', T.isDue(a, 1e7), true); S.updateAccount(a.id, { term: t({ end: '2027-03-11' }) }); check('만기 전에는 알리지 않음', T.isDue(S.account(a.id), 1e7), false);
+  const j = S.exportJSON(), was = { ...S.get().accounts[0].term }; S.reset(); S.importJSON(j); const now = S.get().accounts[0].term; check('백업에 만기 정보가 담김', Object.keys(was).map(k => now[k]), Object.values(was)); }
 // ---- 백업 ----
 { const X = world('2027-03-01'), { Store: S } = X, k = S.addAccount({ name: '통장', opening: 1e6 }); for (let i = 0; i < 8; i++) { X.at(X.U.addDays('2027-03-01', i)); S.addTx({ kind: 'expense', amount: 1000, accountId: k.id, categoryId: 'c_food' }); }
   S.saveRule({ name: '월세', kind: 'expense', amount: 1, accountId: k.id, categoryId: 'c_home', freq: 'month', day: 5, start: '2027-03-09' }); const j = S.exportJSON(), st = JSON.stringify(S.get()); S.reset(); S.importJSON(j); check('백업에 기록과 고정 지출이 담김', [S.balances()[k.id].bal, S.get().recurring.length, JSON.stringify(S.get()) === st], [992000, 1, true]);

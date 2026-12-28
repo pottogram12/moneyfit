@@ -29,13 +29,17 @@ const DEFAULT_CATEGORIES = [
   { id: 'i_etc', name: '기타 수입', type: 'income', icon: '➕', color: '#98a0a8' },
 ];
 
+// value: 값이 오르내려서 금액을 가끔 고치는 자산에서 그 금액을 부르는 말, basis: 거기에 들인 돈을 부르는 말
 const ACCT_TYPES = {
-  cash:   { name: '입출금/현금', icon: '💳', group: '현금성' },
-  save:   { name: '예금/적금',   icon: '🏦', group: '현금성' },
-  invest: { name: '투자/주식',   icon: '📈', group: '투자' },
-  point:  { name: '포인트/페이', icon: '🎫', group: '현금성' },
-  other:  { name: '기타 자산',   icon: '🏆', group: '기타' },
-  debt:   { name: '부채/카드',   icon: '💳', group: '부채' },
+  cash:    { name: '통장·현금',   group: '통장·현금' },
+  point:   { name: '페이·포인트', group: '통장·현금' },
+  save:    { name: '예금·적금',   group: '예금·적금' },
+  invest:  { name: '주식·펀드',   group: '주식·펀드', value: '평가금액', basis: '원금', sell: '주식 매도' },
+  bond:    { name: '채권',        group: '채권',      value: '평가금액', basis: '산 금액', sell: '채권 매도' },
+  estate:  { name: '부동산',      group: '부동산',    value: '시세', basis: '산 가격', sell: '부동산 매도' },
+  pension: { name: '연금',        group: '연금',      value: '평가금액', basis: '넣은 돈', sell: '연금 정리' },
+  other:   { name: '기타 자산',   group: '기타 자산', value: '평가금액', basis: '산 가격', sell: '자산 매도' },
+  debt:    { name: '카드 대금·빚', group: '갚을 돈' },
 };
 
 const PALETTE = ['#7c6cf0','#e2789b','#2fa78c','#3d6ee0','#dfa42c','#e8734a','#5d8a4a','#b166cc','#4fb3a1','#d4646d','#8a7fa8','#c08457'];
@@ -82,6 +86,7 @@ const Store = (() => {
     d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
     if (!d.rates.KRW) d.rates.KRW = 1;
     if (!['m', 'l', 'xl'].includes(d.settings.fs)) d.settings.fs = 'm';
+    d.accounts.forEach(a => { if (a.term) a.term = Term.clean(a.term); });
     d.version = 2;
     return d;
   }

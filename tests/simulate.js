@@ -2,8 +2,8 @@
 const fs=require('fs'),vm=require('vm');
 const path=require('path');const D=path.join(process.env.APP||path.join(__dirname,'..'),'js')+'/';const OUT=process.env.OUT||path.join(require('os').tmpdir(),'moneyfit-sim');fs.mkdirSync(OUT,{recursive:true});process.env.TZ='Asia/Seoul';
 const [,, a0,a1]=process.argv; const START='2027-01-01', END='2036-12-31';
-const src=['util','holiday','store','icons','charts','xlsx','app','forms'].map(f=>fs.readFileSync(D+f+'.js','utf8')).join('\n;\n')+'\n;Store.load(); S=Store.get();'
- +'\n;globalThis.X={U,Store,App,XLSX,PAGES,TABS,periodRange,buildExportRows,setS:()=>{S=Store.get()}};';
+const src=['util','holiday','term','store','icons','charts','xlsx','app','forms'].map(f=>fs.readFileSync(D+f+'.js','utf8')).join('\n;\n')+'\n;Store.load(); S=Store.get();'
+ +'\n;globalThis.X={U,Store,App,XLSX,PAGES,TABS,periodRange,buildExportRows,autoMature,setS:()=>{S=Store.get()}};';
 const script=new vm.Script(src);
 function rng(seed){let s=seed>>>0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const DAY=864e5; const toMs=d=>Date.parse(d+'T00:00:00Z'); const addD=(d,n)=>new Date(toMs(d)+n*DAY).toISOString().slice(0,10);
@@ -30,7 +30,7 @@ function runUser(idx){
  const el={dataset:{},style:{},addEventListener(){},classList:{toggle(){},add(){},remove(){}}};
  const ctx={localStorage:{getItem:k=>k in mem?mem[k]:null,setItem:(k,v)=>{mem[k]=v}},alert(){},setTimeout(){return 0},clearTimeout(){},console,Intl,document:{addEventListener(){},querySelector:()=>el,querySelectorAll:()=>[],documentElement:el,body:el},window:{addEventListener(){}},navigator:{},history:{pushState(){}},location:{href:''},fetch:()=>Promise.reject(),setInterval(){},Blob,TextEncoder,URL};
  vm.createContext(ctx); vm.runInContext('0',ctx); ctx.Date=FD; script.runInContext(ctx);
- let {U,Store,App,PAGES,TABS,buildExportRows,periodRange,setS}=ctx.X;
+ let {U,Store,App,PAGES,TABS,buildExportRows,periodRange,autoMature,setS}=ctx.X;
  // ---- 정답 장부: 최소 화폐단위 정수 ----
  const dec={KRW:0,USD:2,JPY:0}; const mu=(v,c)=>Math.round(v*10**dec[c]);
  const acc={},ev=[];let seq=0; const rateLog={KRW:[],USD:[],JPY:[]};
@@ -54,7 +54,7 @@ function runUser(idx){
  rule('월세/관리비',ri(30,60)*1e4,'month',5);rule('통신비',ri(25,70)*1e3,'month',30);rule('구독료',14900,'month',31);if(p.tx>=6)rule('학원비',ri(3,9)*1e4,'week',0,{wd:ri(0,6)});rule('자동차 보험',ri(30,90)*1e4,'year',ri(1,28),{mo:ri(1,12)});if(idx%3===0)rule('적금',1e5,'month',28,{x:{kind:'transfer',toAccountId:save,categoryId:null}});
  const isDue=(q,d)=>q.freq==='week'?new Date(toMs(d)).getUTCDay()===q.wd:(q.freq==='month'||+d.slice(5,7)===q.mo)&&+d.slice(8)===Math.min(q.day,+mEnd(d.slice(0,7)).slice(8));
  const st={n:p.n,idx,actions:{},balChecks:0,balWrong:0,balWorst:0,flowChecks:0,flowWrong:0,nan:0,errors:[],restores:0,restoreBad:0,sameDayVal:0,vals:0,dblVal:0,transp:{},size:[],negZero:0};
- const sold={};const act=k=>st.actions[k]=(st.actions[k]||0)+1;
+ const sold={},deposits=[];const act=k=>st.actions[k]=(st.actions[k]||0)+1;
  function replay(until){ // 독립 재계산
   const L=ev.filter(e=>e.d<=until).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.s-y.s);const b={};for(const i in acc)b[i]=acc[i].opening;
   for(const e of L){if(e.k==='expense')b[e.a]-=e.m;else if(e.k==='income'||e.k==='refund')b[e.a]+=e.m;else if(e.k==='transfer'){b[e.a]-=e.m;b[e.to]+=e.tm}else if(e.k!=='sell')b[e.a]=e.m}
@@ -67,6 +67,10 @@ function runUser(idx){
   if(kr)H[kr]*=1+(R()-.488)*.026; if(us)H[us]*=1+(R()-.486)*.028;
   const last=d===mEnd(d.slice(0,7)); const pay=p.sd||25;
   const opens=!(p.miss&&R()<.4);
+  if(opens)for(const q of deposits.filter(q=>!q.done&&q.end<=d)){const g=Math.floor(q.p*q.r/1000),t1=Math.floor(g*14/1000)*10,t2=Math.floor(t1/100)*10,net=g-t1-t2;autoMature();setS();const L=Store.get().txs.slice(-2);     // 만기: 이자 수입 + 원금 이체 (정답은 정수로 따로 계산)
+   if(L[0].kind!=='income'||L[0].amount!==net||L[1].kind!=='transfer'||L[1].amount!==q.p+net||L[1].date!==q.end)st.depBad=(st.depBad||0)+1;
+   ev.push({id:L[0].id,s:seq++,d:q.end,k:'income',a:q.id,to:null,m:net,tm:0,r:1,c:'i_interest'},{id:L[1].id,s:seq++,d:q.end,k:'transfer',a:q.id,to:main,m:q.p+net,tm:q.p+net,r:1,c:null});q.done=true;act('예금 만기')}
+  if(idx%5===2&&day===15&&mon===1&&yr<2036){const end=(yr+1)+'-01-15',p0=ri(10,90)*1e5,r=ri(20,45),id=mkAcc('정기예금 '+yr,'save','KRW',0,d);Store.updateAccount(id,{term:{mode:'deposit',start:d,end,rate:r/10,comp:'simple',tax:15.4,monthly:0,to:main,auto:true}});add({date:d,kind:'transfer',amount:p0,accountId:main,toAccountId:id,memo:'예금'});deposits.push({id,p:p0,r,end});act('예금 가입')}
   if(opens){const made=Store.runRules(),want=[];for(const q of RU){if(!q.on)continue;for(let x=addD(q.done,1);x<=d;x=addD(x,1))if(isDue(q,x))want.push([q,x]);q.done=d}
    for(const [q,x] of want){const e={id:`r_${q.r.id}_${x}`,s:seq++,d:x,k:q.k,a:main,to:q.to||null,m:q.amount,tm:q.to?q.amount:0,r:1,c:q.to?null:q.c};ev.push(e);act('자동 기록')}
    if(made.length!==want.length||want.some(([q,x])=>!Store.tx(`r_${q.r.id}_${x}`)))st.ruleBad=(st.ruleBad||0)+1}
@@ -144,4 +148,4 @@ function runUser(idx){
  st.del={name:acc[del].name,mainBefore:mainB,mainAfter:k1[main].bal,expBefore:fl0.expense,expAfter:fl1.expense,delBal:k0[del].bal};
  return st}
 const out=[];for(let i=+a0;i<+a1;i++){const t=Date.now();try{const r=runUser(i);r.sec=(Date.now()-t)/1e3;out.push(r)}catch(e){out.push({idx:i,crash:e.stack})}}
-fs.writeFileSync(`${OUT}/res_${a0}_${a1}.json`,JSON.stringify(out));console.log(out.map(r=>r.crash?`${r.idx} CRASH ${r.crash.slice(0,300)}`:`${r.idx} ${r.n} tx=${r.tx} ${r.sec.toFixed(1)}s 잔액 오류=${r.balWrong}/${r.balChecks} 통계 오류=${r.flowWrong}/${r.flowChecks} 자동기록 오류=${r.ruleBad||0} 복원 오류=${r.restoreBad} 화면=${r.html.length} 첫평가=${r.first||0} 엑셀=${r.xlsx.rows&&r.xlsx.exp}`).join('\n'));
+fs.writeFileSync(`${OUT}/res_${a0}_${a1}.json`,JSON.stringify(out));console.log(out.map(r=>r.crash?`${r.idx} CRASH ${r.crash.slice(0,300)}`:`${r.idx} ${r.n} tx=${r.tx} ${r.sec.toFixed(1)}s 잔액 오류=${r.balWrong}/${r.balChecks} 통계 오류=${r.flowWrong}/${r.flowChecks} 자동기록 오류=${(r.ruleBad||0)+(r.depBad||0)} 복원 오류=${r.restoreBad} 화면=${r.html.length} 첫평가=${r.first||0} 엑셀=${r.xlsx.rows&&r.xlsx.exp}`).join('\n'));
