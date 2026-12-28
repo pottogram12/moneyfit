@@ -30,5 +30,26 @@ const Term = (() => {
   const day = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s), num = (v, hi) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= hi;
   const clean = t => (t && day(t.start) && day(t.end) && t.start < t.end && num(t.rate, 100) && num(t.tax, 100) && num(t.monthly || 0, 1e13)
     ? { mode: t.mode === 'saving' ? 'saving' : 'deposit', start: t.start, end: t.end, rate: t.rate, comp: t.comp === 'compound' ? 'compound' : 'simple', tax: t.tax, monthly: t.monthly || 0, to: typeof t.to === 'string' ? t.to : null, auto: !!t.auto } : null);
-  return { calc, plan, isDue, clean, months };
+  return { calc, plan, isDue, clean, months, taxOf };
+})();
+
+/* ===== 채권의 이자와 만기 =====
+   계좌에 { bond: { face, rate, every, end, tax, to, auto, paid } }로 저장한다
+   face: 만기에 돌려받는 돈(액면), rate: 1년 이율(%), every: 몇 달마다 이자를 받는지(0이면 이자 없이 싸게 사서 만기에 액면을 받는 채권)
+   paid: 이 날까지의 이자는 이미 처리했다 */
+const Bond = (() => {
+  // 만기일에서 거꾸로 세어 이자 받는 날을 구한다. from 다음 날부터 to까지
+  function dates(b, from, to) {
+    const out = []; if (!b || !b.every) return out;
+    for (let k = 0; k < 1200; k++) { const d = U.addMonths(b.end, -b.every * k); if (d <= from) break; if (d <= to) out.push(d); }
+    return out.reverse();
+  }
+  function coupon(b, digits = 0) { const P = 10 ** digits, gross = Math.floor(b.face * b.rate / 100 * b.every / 12 * P + 1e-6) / P, tax = Term.taxOf(gross, b.tax, digits); return { gross, tax, net: Math.round((gross - tax) * P) / P }; }
+  const next = b => dates(b, b.paid > U.addDays(U.today(), -1) ? b.paid : U.addDays(U.today(), -1), b.end)[0] || null;
+  // 오늘까지 받았어야 하는데 아직 적지 않은 이자와 만기
+  const due = a => (!a || !a.bond || a.archived ? null : (x => (x.days.length || x.over ? x : null))({ days: dates(a.bond, a.bond.paid, U.today()), over: a.bond.end <= U.today() }));
+  const day = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s), num = (v, hi) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= hi;
+  const clean = b => (b && day(b.end) && num(b.face, 1e14) && b.face > 0 && num(b.rate, 100) && num(b.tax, 100) && [0, 1, 3, 6, 12].includes(b.every)
+    ? { face: b.face, rate: b.rate, every: b.every, end: b.end, tax: b.tax, to: typeof b.to === 'string' ? b.to : null, auto: !!b.auto, paid: day(b.paid) ? b.paid : U.addDays(U.today(), -1) } : null);
+  return { dates, coupon, next, due, clean };
 })();

@@ -34,10 +34,10 @@ const ACCT_TYPES = {
   cash:    { name: '통장·현금',   group: '통장·현금' },
   point:   { name: '페이·포인트', group: '통장·현금' },
   save:    { name: '예금·적금',   group: '예금·적금' },
-  invest:  { name: '주식·펀드',   group: '주식·펀드', value: '평가금액', basis: '원금', sell: '주식 매도' },
+  invest:  { name: '주식·펀드',   group: '주식·펀드', value: '평가금액', basis: '원금', sell: '주식 매도', lots: true },
   bond:    { name: '채권',        group: '채권',      value: '평가금액', basis: '산 금액', sell: '채권 매도' },
   estate:  { name: '부동산',      group: '부동산',    value: '시세', basis: '산 가격', sell: '부동산 매도' },
-  pension: { name: '연금',        group: '연금',      value: '평가금액', basis: '넣은 돈', sell: '연금 정리' },
+  pension: { name: '연금',        group: '연금',      value: '평가금액', basis: '넣은 돈', sell: '연금 정리', lots: true },
   other:   { name: '기타 자산',   group: '기타 자산', value: '평가금액', basis: '산 가격', sell: '자산 매도' },
   debt:    { name: '카드 대금·빚', group: '갚을 돈' },
 };
@@ -88,7 +88,11 @@ const Store = (() => {
     if (!d.rates.KRW) d.rates.KRW = 1;
     delete d.books;                    // 장부 목록은 기록 안에 두지 않는다
     if (!['m', 'l', 'xl'].includes(d.settings.fs)) d.settings.fs = 'm';
-    d.accounts.forEach(a => { if (a.term) a.term = Term.clean(a.term); });
+    d.accounts.forEach(a => {
+      if (a.term) a.term = Term.clean(a.term); if (a.bond) a.bond = Bond.clean(a.bond);
+      if (a.stocks) a.stocks = Array.isArray(a.stocks) ? a.stocks.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || '종목').slice(0, 40) })) : [];
+      if (a.est) a.est = { kind: a.est.kind === 'deposit' ? 'deposit' : 'own', end: /^\d{4}-\d{2}-\d{2}$/.test(a.est.end) ? a.est.end : null, loans: Array.isArray(a.est.loans) ? a.est.loans.filter(okId).map(String) : [] };
+    });
     d.version = 2;
     return d;
   }
@@ -371,7 +375,7 @@ const Store = (() => {
       carry.push(t);
     });
     const rules = db.recurring.filter(r => r.kind !== 'transfer' && r.accountId === id), cut = db.recurring.filter(r => r.kind === 'transfer' && (r.accountId === id || r.toAccountId === id)), used = new Set([...carry, ...rules].map(x => x.categoryId)), cats = db.categories.filter(c => used.has(c.id));
-    const acc = { ...a }, hist = db.rateHistory.filter(h => h.code === a.currency), now = db.rates[a.currency]; if (acc.term) acc.term = { ...acc.term, to: null, auto: false };
+    const acc = { ...a }, hist = db.rateHistory.filter(h => h.code === a.currency), now = db.rates[a.currency]; if (acc.term) acc.term = { ...acc.term, to: null, auto: false }; if (acc.bond) acc.bond = { ...acc.bond, to: null, auto: false }; if (acc.est) acc.est = { ...acc.est, loans: [] };
     later(to, d => {
       cats.forEach(c => { if (!d.categories.some(x => x.id === c.id)) d.categories.push({ ...c }); });
       if (a.currency !== 'KRW' && !d.rates[a.currency]) { if (now) d.rates[a.currency] = now; hist.forEach(h => d.rateHistory.push({ ...h })); }
@@ -382,7 +386,7 @@ const Store = (() => {
         d.txs[i] = { ...o, id: p.id, kind: 'transfer', accountId: o.accountId, toAccountId: n.accountId, amount: Math.abs(o.amount), toAmount: same && Math.abs(o.amount) === Math.abs(n.amount) ? null : Math.abs(n.amount), krw: Math.abs(o.krw), peer: undefined };
       });
     });
-    db.accounts.forEach(x => { if (x.term && x.term.to === id) { x.term = { ...x.term, to: null, auto: false }; touched.add(x.id); } });
+    db.accounts.forEach(x => { ['term', 'bond'].forEach(k => { if (x[k] && x[k].to === id) { x[k] = { ...x[k], to: null, auto: false }; touched.add(x.id); } }); if (x.est && x.est.loans.includes(id)) { x.est = { ...x.est, loans: x.est.loans.filter(y => y !== id) }; touched.add(x.id); } });
     db.txs = db.txs.filter(t => !gone.has(t.id)); gone.forEach(x => removed.add(x)); removed.add(id); db.accounts = db.accounts.filter(x => x.id !== id);
     if (rules.length || cut.length) { db.recurring = db.recurring.filter(r => !rules.includes(r) && !cut.includes(r)); metaDirty = true; }
     put(true); return { count: gone.size, cut: cut.length };
@@ -469,15 +473,15 @@ const Store = (() => {
       toAmount: null, categoryId: null, memo: '', createdAt: Date.now(), ...t,
     };
     tx.krw = tx.amount * (tx.rate || 1);
-    db.txs.push(tx); touched.add(tx.id); put(); return tx;
+    db.txs.push(tx); touched.add(tx.id); if (tx.sid && STOCK.includes(tx.kind)) regain(tx.accountId); put(); return tx;
   }
   function updateTx(id, patch) {
     const t = db.txs.find(x => x.id === id); if (!t) return;
     Object.assign(t, patch);
     t.krw = t.amount * (t.rate || 1);
-    touched.add(id); put();
+    touched.add(id); if (t.sid && STOCK.includes(t.kind)) regain(t.accountId); put();
   }
-  function removeTx(id) { const old = tx(id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); put(); }
+  function removeTx(id) { const old = tx(id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); if (old && old.sid && STOCK.includes(old.kind)) regain(old.accountId); put(); }
   const tx = id => db.txs.find(t => t.id === id);
 
   /* ===== 잔액 계산 (기초잔액 + 거래 재생) ===== */
@@ -501,6 +505,51 @@ const Store = (() => {
   }
   const openingState = a => ({ bal: a.opening || 0, basis: (a.openingBasis === undefined || a.openingBasis === null) ? (a.opening || 0) : a.openingBasis });
 
+  /* ----- 종목 -----
+     종목이 있는 계좌의 금액 = 예수금(남은 현금) + 종목마다 수량 × 마지막 가격. 이체와 배당은 예수금을 바꾸고, 사고팔면 예수금과 종목이 자리를 바꾼다
+     buy { sid, qty, price, fee } · sell { sid, qty, price, fee, amount: 이익 } · price { prices: { sid: 가격 } } · split { sid, ratio } · hold { sid, qty, price: 평균 가격, now: 지금 가격 } (이미 가진 종목 등록. 금액은 그대로)
+     평균 가격은 살 때마다 섞어서 구하고(이동평균), 수수료는 산 금액에 넣는다 */
+  const STOCK = ['buy', 'sell', 'split', 'hold'], fin = v => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const cash = (cur, n) => { const P = 10 ** ((CURRENCIES[cur] || {}).digits || 0); return Math.round(n * P * (1 + 2 * Number.EPSILON)) / P; };   // 끝자리 5는 올린다 (소수 계산의 작은 오차를 더해 줌)
+  const worth = s => { let v = 0; for (const k in s.h || {}) v += s.h[k].val; return v; };
+  function trade(s, t, cur) {
+    const before = s.bal; let c = before - worth(s); s.h = s.h || {};
+    if (t.kind === 'price') { for (const k in t.prices || {}) { const x = s.h[k]; if (x) { x.price = fin(t.prices[k]); x.val = cash(cur, x.qty * x.price); } } s.lastValued = t.date; }
+    else {
+      const x = s.h[t.sid] || (s.h[t.sid] = { qty: 0, cost: 0, price: 0, val: 0, sold: 0 }), q = fin(t.qty), p = fin(t.price), fee = fin(t.fee);
+      if (t.kind === 'buy') { const paid = cash(cur, q * p) + fee; c -= paid; x.cost = cash(cur, x.cost + paid); x.qty += q; x.price = p; x.val = cash(cur, x.qty * p); }
+      else if (t.kind === 'hold') { const v = cash(cur, q * fin(t.now)), was = x.val; x.cost = cash(cur, x.cost + cash(cur, q * p)); x.qty += q; x.price = fin(t.now); x.val = was ? cash(cur, x.qty * x.price) : v; c -= x.val - was; }
+      else if (t.kind === 'split') { const r = fin(t.ratio) || 1; x.qty *= r; x.price /= r; }
+      else { const part = x.qty > 0 ? (q >= x.qty - 1e-9 ? x.cost : cash(cur, x.cost * q / x.qty)) : 0; c += cash(cur, q * p) - fee; s.sold = (s.sold || 0) + t.amount; x.sold += t.amount; x.gain = cash(cur, cash(cur, q * p) - fee - part); x.cost = cash(cur, x.cost - part); x.qty -= q; if (Math.abs(x.qty) < 1e-9) { x.qty = 0; x.cost = 0; } x.price = p; x.val = cash(cur, x.qty * p); }
+      x.qty = +x.qty.toFixed(9);
+    }
+    s.bal = cash(cur, c + worth(s));
+    return { before, after: s.bal, as: 'valuation' };
+  }
+  // 이 계좌의 매도 이익을 처음부터 다시 계산해, 적혀 있는 값과 다르면 고친다
+  function regain(accId) {
+    const a = account(accId); if (!a || !db.txs.some(t => t.accountId === accId && t.kind === 'sell' && t.sid)) return;
+    _sorted = null; const s = { bal: 0, basis: 0 };
+    for (const t of sorted()) {
+      if (t.accountId !== accId || !t.sid || !STOCK.includes(t.kind)) continue;
+      trade(s, t, a.currency);
+      if (t.kind === 'sell' && Math.abs(s.h[t.sid].gain - t.amount) > 1e-9) { t.amount = s.h[t.sid].gain; t.krw = t.amount * (t.rate || 1); touched.add(t.id); }
+    }
+  }
+  // 기록을 하나 빼거나 더했을 때 가진 수량이 모자라는 날이 있는지. 있으면 { date, qty: 그때 가지고 있던 수량 }
+  function shortOf(accId, sid, { add, skip } = {}) {
+    const list = db.txs.filter(t => t.accountId === accId && t.sid === sid && STOCK.includes(t.kind) && t.id !== skip); if (add) list.push({ createdAt: Date.now(), ...add });
+    let q = 0; for (const t of list.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : ord(x) - ord(y)))) { if (t.kind === 'sell') { if (t.qty > q + 1e-9) return { date: t.date, qty: +q.toFixed(9) }; q -= t.qty; } else if (t.kind === 'split') q *= fin(t.ratio) || 1; else q += fin(t.qty); }
+    return null;
+  }
+  function addStock(accId, name) { const a = account(accId), x = { id: U.uid('s'), name }; a.stocks = [...(a.stocks || []), x]; touched.add(accId); return x.id; }
+  // 자산(집, 채권)에 딸린 수입과 지출. 기록의 asset이 그 계좌를 가리킨다
+  function assetFlow(id, from, to) {
+    const r = { out: 0, in: 0, byCat: {}, list: [] };
+    db.txs.forEach(t => { if (t.asset !== id || t.date < from || t.date > to || !['expense', 'income'].includes(t.kind)) return; const v = t.krw != null ? t.krw : t.amount * (t.rate || 1); r.list.push(t); if (t.kind === 'expense') { r.out += v; r.byCat[t.categoryId] = (r.byCat[t.categoryId] || 0) + v; } else r.in += v; });
+    return r;
+  }
+
   // 거래 하나를 적용한다. 평가 갱신·잔액 맞추기는 { before: 바로 직전 잔액, first: 처음 등록인지 }를 돌려준다
   function apply(state, t) {
     const s = state[t.accountId];
@@ -511,6 +560,7 @@ const Store = (() => {
       const d = state[t.toAccountId], to = (t.toAmount != null ? t.toAmount : t.amount);
       if (d) { d.bal += to; d.basis += to; }
     } else if (t.kind === 'move') { if (s) { s.bal += t.amount; s.basis += t.amount; } }
+    else if (s && (t.kind === 'price' || (t.sid && STOCK.includes(t.kind)))) return trade(s, t, (account(t.accountId) || {}).currency);
     else if (t.kind === 'sell') { if (s) s.sold = (s.sold || 0) + t.amount; }     // 판 돈은 계좌에 남는다. 이익·손실만 센다
     else if (s) {
       const before = s.bal;
@@ -532,7 +582,12 @@ const Store = (() => {
       state[a.id] = { ...(on ? openingState(a) : { bal: 0, basis: 0 }), sold: 0, lastValued: null, acc: a };
     }
     for (const t of sorted()) { if (date && t.date > date) break; apply(state, t); }
-    for (const k in state) state[k].gain = state[k].bal - state[k].basis;
+    for (const k in state) {
+      const s = state[k];
+      // 종목을 관리하는 계좌는 종목의 산 금액으로 손익을 안다: 아직 안 판 종목의 차이 + 판 이익
+      if (s.h) { let d = s.sold; for (const i in s.h) d += s.h[i].val - s.h[i].cost; s.basis = cash(s.acc.currency, s.bal - d); }
+      s.gain = s.bal - s.basis;
+    }
     return state;
   }
   // 오늘 잔액. 미래 날짜로 적어 둔 기록은 그날이 되면 반영된다
@@ -550,6 +605,7 @@ const Store = (() => {
     }
     return _before[id] ? _before[id].before : 0;
   }
+  const balanceAfter = id => { balanceBefore(id); const b = _before[id]; return b && b.after !== undefined ? b.after : null; };
   // 그날 이미 적어 둔 평가금액 (이체를 나중에 적을 때 두 번 더해지지 않게 물어보려고)
   const valuedOn = (accId, date, exceptId) => { const a = account(accId); return a ? sorted().filter(t => t.kind === 'valuation' && t.accountId === accId && t.date === date && t.id !== exceptId).pop() : null; };
   // 잔액을 비워 두고 등록해서, 평가금액을 처음 적을 때 원래 있던 돈인지 번 돈인지 알 수 없는 계좌
@@ -627,7 +683,7 @@ const Store = (() => {
       const before = apply(state, t);
       if (t.kind === 'move') { const m = account(t.accountId); if (counted(m)) out.move += t.amount * rateAt(m.currency, t.date); }
       const a = before !== null && account(t.accountId);
-      if (counted(a)) out[before.first ? 'opening' : t.kind] += (t.amount - before.before) * rateAt(a.currency, t.date);
+      if (counted(a)) out[before.as || (before.first ? 'opening' : t.kind)] += ((before.after !== undefined ? before.after : t.amount) - before.before) * rateAt(a.currency, t.date);
     }
     while (i < ev.length) step(ev[i++]);
     return out;
@@ -692,7 +748,7 @@ const Store = (() => {
     items.forEach(({ id, d, r }, i) => {
       const cur = account(r.accountId).currency, rt = rate(cur) || 1;
       const x = { id, date: d, kind: r.kind, amount: r.amount, currency: cur, rate: rt, krw: r.amount * rt, accountId: r.accountId, toAccountId: r.kind === 'transfer' ? r.toAccountId : null, toAmount: null,
-        categoryId: r.kind === 'transfer' ? null : r.categoryId, memo: r.name, createdAt: Date.now() + i, rid: r.id };
+        categoryId: r.kind === 'transfer' ? null : r.categoryId, memo: r.name, createdAt: Date.now() + i, rid: r.id, ...(r.asset ? { asset: r.asset } : {}) };
       db.txs.push(x); touched.add(id);
     });
     let moved = false;
@@ -782,6 +838,7 @@ const Store = (() => {
     addAccount, account, updateAccount, removeAccount, startOf,
     addTx, updateTx, removeTx, tx, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming, frequent,
+    addStock, shortOf, assetFlow, balanceAfter, worth,
     balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,
     exportJSON, exportAll, parseBackup, importBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, clearBook, blank,
     canBooks: () => backend === 'idb', book: () => book, bookList, bookOf, others: () => others, refreshOthers, openBook, createBook, renameBook, removeBook, withBook, tend, sendTo, updateMove, twinOf, moveAccount,

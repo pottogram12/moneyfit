@@ -74,6 +74,8 @@ const U = (() => {
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   function weekday(s) { return WD[parse(s).getDay()]; }
   function fmtDate(s) { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; }
+  // 요일 없이. 올해가 아니면 연도까지 적는다
+  function fmtDay(s) { const d = parse(s), y = d.getFullYear(); return `${y === parse(today()).getFullYear() ? '' : `${y}년 `}${d.getMonth() + 1}월 ${d.getDate()}일`; }
   function fmtDateShort(s) { const d = parse(s); return `${d.getMonth() + 1}.${d.getDate()}`; }
   function monthStart(s) { const d = parse(s); d.setDate(1); return ymd(d); }
   function monthEnd(s) { const d = parse(s); d.setMonth(d.getMonth() + 1, 0); return ymd(d); }
@@ -109,7 +111,7 @@ const U = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const sum = arr => arr.reduce((a, b) => a + b, 0);
 
-  return { uid, comma, won, wonS, signed, fx, abbr, short, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, fmtDate, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
+  return { uid, comma, won, wonS, signed, fx, abbr, short, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, fmtDate, fmtDay, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
 })();
 
 /* 통화 정의: rate = 1단위당 원화. per = 입력 편의 단위 (엔은 100엔당) */

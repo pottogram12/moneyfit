@@ -29,10 +29,11 @@ python3 -m http.server 8080
 | 파일 | 하는 일 |
 |---|---|
 | `js/store.js` | 저장, 자산 종류, 잔액·환급·매도·고정 지출 계산, 백업 |
-| `js/term.js` | 예금·적금의 만기 이자와 세금 계산 |
+| `js/term.js` | 예금·적금과 채권의 이자, 만기, 세금 계산 |
 | `js/app.js` | 달력·내역·예산·통계·자산, 화면 이동 |
 | `js/gdrive.js` | 구글 드라이브 백업 |
 | `js/forms.js` | 입력 화면, 만기 처리, 설정, 백업, 내보내기 |
+| `js/assets.js` | 주식 종목, 부동산, 채권 화면, 종류별로 모아 보기 |
 | `js/holiday.js` | 공휴일 계산 (선거일·임시공휴일은 없음) |
 | `js/charts.js`, `js/icons.js`, `js/xlsx.js`, `js/util.js` | 그래프, 아이콘, 엑셀 파일, 공용 도구 |
 | `css/app.css` | 디자인. 색은 맨 위 `:root`에 모여 있음 |
@@ -74,6 +75,8 @@ python3 -m http.server 8080
 ```bash
 node tests/rules.js                      # 규칙 하나씩
 node tests/simulate.js 0 100             # 가상 사용자 100명 × 10년 (약 5분)
+node tests/stocks.js 500 300             # 종목 매매, 가상 투자자 500명 (약 2분)
+python3 tests/assets.py .                # 주식, 부동산, 채권 화면 (playwright 필요)
 python3 tests/gdrive.py .                # 구글 드라이브 백업, 가짜 드라이브 사용 (playwright 필요)
 python3 tests/books.py . 30              # 장부 나누기, 무작위 사용자 30명 (playwright 필요)
 python3 tests/regression.py . [옛 버전 폴더 ...]   # 실제 화면 (playwright 필요)
