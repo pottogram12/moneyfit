@@ -54,7 +54,8 @@ const DEFAULT_SETTINGS = {
   budgetTotal: 0,
   reminderDays: 14,       // 평가 갱신 알림 기준
   backupDays: 14,         // 백업 알림 기준 (0 = 끔)
-  lastBackup: null,       // 마지막으로 백업한 날
+  lastBackup: null,       // 마지막으로 백업한 날 (파일이든 구글이든)
+  gAt: null,              // 마지막으로 구글 드라이브에 백업한 시각
   backupSnooze: null,     // 이 날까지 백업 알림을 쉰다
   homeSnooze: null,       // 아이폰: 홈 화면에 추가하라는 알림을 이 날까지 쉰다
   refundAsked: false,     // 옛 환급 기록을 옮길지 물어봤는지
@@ -103,7 +104,7 @@ const Store = (() => {
   /* ===== 장부 =====
      장부마다 계좌·기록·카테고리·예산을 통째로 나눠 둔다. 처음 쓰던 장부는 'db' 자리에 그대로 있고, 나머지는 'db:번호' 자리에 따로 저장한다.
      books가 null이면 장부를 나눈 적이 없는 것이고, 2.0과 똑같이 움직인다 */
-  const SHARED = ['fs', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
+  const SHARED = ['fs', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'gAt', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
   let book = 'main', books = null, others = {}, foreign = [], wipe = false, quiet = false;
   const dbKey = id => (id === 'main' ? 'db' : 'db:' + id), metaKey = id => (id === 'main' ? 'meta' : 'meta:' + id);
   const pickShared = s => Object.fromEntries(SHARED.map(k => [k, s[k]]));

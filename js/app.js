@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -259,7 +259,7 @@ function notice() {
   if (S.settings.sample) return box('지금은 예시로 넣은 기록이에요.', 'data-act="endSample"', '지우고 시작');
   if (inSafari() && !(S.settings.homeSnooze >= U.today())) return box('홈 화면에 추가해 주세요. 사파리에서만 쓰면 오래 안 열었을 때 기록이 지워질 수 있어요.', 'data-act="page" data-v="help"', '방법', '<button class="lnk" data-act="homeLater">나중에</button>');
   const due = backupDue();
-  if (due) return box(due, 'data-act="backup"', '백업', `<button class="lnk" data-act="snooze">나중에</button>`);
+  if (due) return box(due, `data-act="${S.settings.gAt ? 'gBackup' : 'backup'}"`, S.settings.gAt ? '구글에 백업' : '백업', `<button class="lnk" data-act="snooze">나중에</button>`);
   return '';
 }
 function backupDue() {
@@ -414,7 +414,7 @@ PAGES.menu = () => {
 
 /* ============================================================ 누르면 하는 일 */
 const ACTIONS = {
-  back: () => goBack(), page: el => { closeSheets(); go(el.dataset.v); if (el.dataset.v === 'all') Store.refreshOthers().then(() => { if (App.pages.length && !Sheets.length) render(); }, () => {}); }, tab: el => home(el.dataset.v),
+  back: () => goBack(), page: el => { closeSheets(); go(el.dataset.v); if (el.dataset.v === 'backup') Drive.ready().catch(() => {}); if (el.dataset.v === 'all') Store.refreshOthers().then(() => { if (App.pages.length && !Sheets.length) render(); }, () => {}); }, tab: el => home(el.dataset.v),
   month: el => { App.cursor = shiftPeriod('month', App.cursor, +el.dataset.v); render(); },
   pickMonth: () => monthPicker(),
   day: el => { App.sel = el.dataset.d; render(); const b = $(`.day[data-d="${App.sel}"]`); if (b) b.focus({ preventScroll: true }); },
@@ -438,7 +438,7 @@ const ACTIONS = {
     const a = Store.account(el.dataset.id); if (!a) return;
     confirmSheet('갚을 돈으로 바꿀까요?', `${esc(a.name)}에 처음 적은 ${U.fx(a.opening, a.currency)}을 갚을 돈으로 바꿔요. 총자산에서 그만큼 빠져요.`, () => { Store.updateAccount(a.id, { opening: -a.opening }); render(); savedToast('바꿨어요'); }, '바꾸기', false);
   },
-  backup: () => saveBackup(),
+  backup: () => saveBackup(), gBackup: el => googleBackup(el), gRestore: el => googleRestore(el), gForget: el => googleForget(el),
   snooze: () => { S.settings.backupSnooze = U.addDays(U.today(), 7); Store.save(true); render(); toast('일주일 뒤에 다시 알려드릴게요'); },
   homeLater: () => { S.settings.homeSnooze = U.addDays(U.today(), 14); Store.save(true); render(); },
   endSample: () => confirmSheet('예시를 지울까요?', '예시로 넣은 기록이 모두 사라지고 처음부터 시작해요.', () => { Store.clearBook(); boot(); }, '지우고 시작', false),

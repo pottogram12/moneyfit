@@ -3,7 +3,7 @@
 지출·수입, 예산, 외화와 투자까지 한곳에서 보는 가계부입니다.
 
 - 주소: https://pottogram12.github.io/moneyfit/
-- 서버, 회원 가입, 광고가 없습니다. 모든 기록은 쓰는 사람의 기기에만 저장됩니다.
+- 서버, 회원 가입, 광고가 없습니다. 기록은 쓰는 사람의 기기에 저장되고, 구글 백업을 누르면 그 사람의 구글 드라이브에도 저장됩니다.
 - HTML·CSS·JS 파일만으로 동작하고, 인터넷이 끊겨도 열립니다.
 - 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
@@ -31,6 +31,7 @@ python3 -m http.server 8080
 | `js/store.js` | 저장, 자산 종류, 잔액·환급·매도·고정 지출 계산, 백업 |
 | `js/term.js` | 예금·적금의 만기 이자와 세금 계산 |
 | `js/app.js` | 달력·내역·예산·통계·자산, 화면 이동 |
+| `js/gdrive.js` | 구글 드라이브 백업 |
 | `js/forms.js` | 입력 화면, 만기 처리, 설정, 백업, 내보내기 |
 | `js/holiday.js` | 공휴일 계산 (선거일·임시공휴일은 없음) |
 | `js/charts.js`, `js/icons.js`, `js/xlsx.js`, `js/util.js` | 그래프, 아이콘, 엑셀 파일, 공용 도구 |
@@ -58,6 +59,12 @@ python3 -m http.server 8080
 
 브라우저의 IndexedDB `moneyfit` 안 `kv`에 저장합니다. 처음 쓰던 장부는 `db`, 나머지 장부는 `db:번호`에 있고, 장부 목록과 함께 쓰는 설정은 `books`에 있습니다. 장부를 나누지 않았으면 `books`가 없습니다.
 
+## 구글 드라이브 백업
+
+- 서버 없이 Google Identity Services의 토큰 방식을 씁니다. 로그인 열쇠(액세스 토큰)는 1시간짜리이고 메모리에만 둡니다.
+- 권한은 `drive.appdata` 하나입니다. 드라이브의 앱 전용 공간만 읽고 쓸 수 있습니다.
+- 클라이언트 ID는 `js/gdrive.js`에 있습니다. 공개돼도 되는 값입니다. 주소를 옮기면 구글 클라우드의 '승인된 자바스크립트 원본'에 새 주소를 넣어야 합니다.
+
 ## 고칠 때
 
 1. 파일을 고치면 `sw.js`의 `CACHE` 이름을 올립니다. 올리지 않으면 쓰던 사람에게 새 버전이 가지 않습니다.
@@ -67,6 +74,7 @@ python3 -m http.server 8080
 ```bash
 node tests/rules.js                      # 규칙 하나씩
 node tests/simulate.js 0 100             # 가상 사용자 100명 × 10년 (약 5분)
+python3 tests/gdrive.py .                # 구글 드라이브 백업, 가짜 드라이브 사용 (playwright 필요)
 python3 tests/books.py . 30              # 장부 나누기, 무작위 사용자 30명 (playwright 필요)
 python3 tests/regression.py . [옛 버전 폴더 ...]   # 실제 화면 (playwright 필요)
 ```

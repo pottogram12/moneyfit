@@ -1,8 +1,8 @@
 /* 오프라인 캐시 — 파일을 하나라도 고치면 CACHE 이름을 올려야 새 버전이 전달된다 */
-const CACHE = 'moneyfit-v2.1.1';
+const CACHE = 'moneyfit-v2.2.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/mf-450.woff2', './fonts/mf-700.woff2',
-  ...['util', 'holiday', 'term', 'store', 'icons', 'charts', 'xlsx', 'app', 'forms'].map(f => `./js/${f}.js`),
+  ...['util', 'holiday', 'term', 'store', 'gdrive', 'icons', 'charts', 'xlsx', 'app', 'forms'].map(f => `./js/${f}.js`),
   './img/grain.webp',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

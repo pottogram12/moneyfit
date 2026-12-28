@@ -582,7 +582,7 @@ PAGES.settings = () => {
     <div class="sets blk"><h2>달력</h2>${sel('한 달의 시작일', 'monthStartDay', Array.from({ length: 28 }, (_, i) => [i + 1, i + 1 + '일']))}${sel('한 주의 시작 요일', 'weekStart', U.WD.map((w, i) => [i, w + '요일']))}</div>
     <div class="sets blk"><h2>알림</h2>${sel('평가금액 갱신', 'reminderDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [60, '60일마다'], [90, '90일마다']])}${sel('백업', 'backupDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [0, '끄기']])}${go1('매일 저녁 9시 기록', 'ics', '휴대폰 달력에 넣기')}</div>
     <div class="sets blk"><h2>데이터</h2>${S.txs.length || S.accounts.length || multi() ? '' : go1('예시로 둘러보기', 'sample')}${go1('모두 지우고 처음부터', 'reset', '', 'red')}
-    <p class="hint" style="padding-top:20px">머니핏 ${APP_VERSION}<br>기록은 이 휴대폰에만 저장돼요.<br>글꼴: IBM Plex Sans KR (OFL)</p></div>`;
+    <p class="hint" style="padding-top:20px">머니핏 ${APP_VERSION}<br>기록은 이 휴대폰에 저장돼요. 구글 백업을 쓰면 내 드라이브에도 저장돼요.<br>글꼴: IBM Plex Sans KR (OFL)</p></div>`;
 };
 function woodSheet() {
   openSheet('나무 색', `<div class="woods">${WOODS.map(([k, n]) => `<button data-w="${k}" data-wood="${k}"><i class="wood"></i><i class="deep wood"></i><span>${n}</span></button>`).join('')}</div>`, box => {
@@ -592,10 +592,16 @@ function woodSheet() {
 }
 PAGES.backup = () => {
   const s = S.settings, info = Store.snapshotInfo();
-  return `${subTop('백업·복원')}<div class="blk"><p>기록은 이 휴대폰에만 있어요. 휴대폰을 바꾸거나 잃어버릴 때를 위해 파일로 저장해 두세요.${multi() ? ` 장부 ${Store.bookList().length}개가 한 파일에 담겨요.` : ''}</p>
-    <div class="between" style="padding:24px 0 20px"><span class="dim">마지막 백업</span><b>${s.lastBackup ? U.fmtDate(s.lastBackup) : '없음'}</b></div>
+  const gd = s.gAt ? new Date(s.gAt) : null, when = gd ? `${U.fmtDate(U.ymd(gd)).replace(/ \(.*/, '')} ${U.pad(gd.getHours())}:${U.pad(gd.getMinutes())}` : '없음';
+  return `${subTop('백업·복원')}<div class="blk"><h2>구글 드라이브</h2><p>내 구글 드라이브에 저장해 두면 휴대폰을 잃어버려도 새 휴대폰에서 불러올 수 있어요.</p>
+    <div class="between" style="padding:20px 0"><span class="dim">마지막 구글 백업</span><b class="t5 num">${when}</b></div>
+    <button class="btn cta wood" data-act="gBackup">구글에 백업</button><button class="btn line" style="width:100%;margin-top:10px" data-act="gRestore">구글에서 불러오기</button>
+    <p class="hint" style="margin-top:14px">단추를 누를 때 백업돼요. 저절로 되지는 않아요. 최근 ${Drive.KEEP}개까지 남겨 두고, 머니핏만 열 수 있는 공간이라 드라이브 목록에는 보이지 않아요.</p>
+    ${s.gAt ? '<button class="lnk" data-act="gForget">구글에 있는 백업 지우고 연결 끊기</button>' : ''}</div>
+    <div class="blk"><h2>파일</h2><p>구글을 쓰지 않는다면 파일로 저장해 두세요.${multi() ? ` 장부 ${Store.bookList().length}개가 한 파일에 담겨요.` : ''}</p>
+    <div style="height:20px"></div>
     <button class="btn cta wood" data-act="backup">백업 파일 저장</button><p class="hint" style="margin-top:12px">클라우드¹나 나에게 보내는 메일에 두면 안전해요.<br>¹ 구글 드라이브, 아이클라우드처럼 인터넷에 파일을 보관하는 곳</p></div>
-    <div class="blk"><button class="btn line" style="width:100%" data-act="restore">백업 불러오기</button><p class="hint" style="margin-top:8px">예전 버전에서 저장한 파일도 불러올 수 있어요.</p>
+    <div class="blk"><button class="btn line" style="width:100%" data-act="restore">백업 파일 불러오기</button><p class="hint" style="margin-top:8px">예전 버전에서 저장한 파일도 불러올 수 있어요.</p>
     ${info ? `<button class="btn" style="width:100%;margin-top:22px" data-act="undoRestore">불러오기 전으로 되돌리기 (기록 ${U.comma(info.count)}건)</button>` : ''}
     <input type="file" id="file" accept="application/json,.json" hidden></div>`;
 };
@@ -610,7 +616,7 @@ PAGES.help = () => {
     ${q('주식을 팔면 어떻게 적나요?', '자산에서 주식 계좌를 열고 ‘매도 기록’을 눌러 이익이나 손실을 적어 주세요. 통계의 ‘투자수익’에 모여요. 수입과 지출에는 들어가지 않고, 팔지 않은 주식의 값이 오르내린 것은 이익이나 손실로 치지 않아요. 채권과 부동산도 같은 방법으로 적어요.')}
     ${q('예금 만기는 어떻게 되나요?', '예금·적금 계좌를 열고 ‘만기·이자 정하기’에서 만기일과 이율을 적어 주세요. 이자와 세금을 계산해 두었다가 만기일에 알려드려요. 받은 금액을 확인하면 이자는 수입으로, 원금은 이체로 기록돼요. 저절로 기록하게 할 수도 있어요.')}
     ${q('장부를 나누면 무엇이 좋나요?', '개인 돈과 사업 돈, 모임 돈처럼 섞이면 안 되는 돈을 따로 적을 수 있어요. 계좌, 기록, 카테고리, 예산이 장부마다 따로예요. 전체 메뉴의 ‘장부’에서 만들고, 화면 위쪽 책 그림을 눌러 바꿔요. 장부 사이에 돈을 옮길 때는 이체에서 다른 장부의 계좌를 고르세요. 세금 신고에 쓰는 회계 장부를 대신하지는 못해요.')}
-    ${q('휴대폰을 바꾸려면?', '전체 메뉴의 백업·복원에서 파일을 저장하고, 새 휴대폰에서 그 파일을 불러와 주세요.')}</div>`;
+    ${q('휴대폰을 바꾸려면?', '전체 메뉴의 백업·복원에서 ‘구글에 백업’을 누르고, 새 휴대폰에서 같은 구글 계정으로 ‘구글에서 불러오기’를 눌러 주세요. 구글을 쓰지 않는다면 백업 파일을 저장해 옮겨도 돼요.')}</div>`;
 };
 async function saveBackup() {
   const name = `머니핏_백업_${U.today()}.json`, was = S.settings.lastBackup; S.settings.lastBackup = U.today(); S.settings.backupSnooze = null;
@@ -624,6 +630,29 @@ async function saveBackup() {
   }
   Store.save(true); if (!Sheets.length) render(); toast('백업 파일을 저장했어요');
 }
+/* ---------- 구글 드라이브 ---------- */
+const DRIVE_SAY = { closed: '구글 로그인 창을 닫아서 멈췄어요', denied: '허락하지 않아서 멈췄어요. 다시 누르고 드라이브 사용에 체크해 주세요', popup: '브라우저가 로그인 창을 막았어요. 팝업을 허용해 주세요', offline: '인터넷에 연결되어 있지 않아요', expired: '로그인 시간이 지났어요. 한 번 더 눌러 주세요', full: '구글 드라이브 공간이 부족해요', gone: '그 백업을 찾을 수 없어요', old: '이 브라우저에서는 열 수 없는 백업이에요. 브라우저를 업데이트해 주세요', setup: '구글 드라이브 설정이 아직 끝나지 않았어요' };
+const driveFail = e => toast(DRIVE_SAY[e && e.code] || '구글 드라이브와 통신하지 못했어요. 잠시 뒤 다시 해 주세요');
+// 하는 동안 단추를 잠가 두 번 눌리지 않게 한다
+let driveBusy = false;
+async function driveJob(el, word, fn) {
+  if (driveBusy) return; driveBusy = true; const was = el && el.textContent; if (el) { el.textContent = word; el.disabled = true; }
+  try { await fn(); } catch (e) { driveFail(e); } finally { driveBusy = false; if (el && el.isConnected) { el.textContent = was; el.disabled = false; } }
+}
+const googleBackup = el => driveJob(el, '백업하는 중', async () => {
+  const all = [S, ...Object.values(Store.others())], n = U.sum(all.map(d => d.txs.length)); if (!n && !all.some(d => d.accounts.length)) { toast('아직 백업할 기록이 없어요'); return; }
+  await Drive.auth(); const was = [S.settings.lastBackup, S.settings.gAt, S.settings.backupSnooze]; S.settings.lastBackup = U.today(); S.settings.gAt = Date.now(); S.settings.backupSnooze = null;
+  try { await Drive.backup(await Store.exportAll(), n, Store.bookList().length); } catch (e) { [S.settings.lastBackup, S.settings.gAt, S.settings.backupSnooze] = was; throw e; }
+  Store.save(true); if (!Sheets.length) render(); savedToast('구글 드라이브에 백업했어요');
+});
+const googleRestore = el => driveJob(el, '찾는 중', async () => {
+  const list = await Drive.files(); if (!list.length) { toast('이 구글 계정에는 머니핏 백업이 없어요'); return; }
+  openSheet('구글에서 불러오기', `<p class="dim" style="margin:2px 0 8px">불러올 백업을 골라 주세요.</p>${list.map((f, i) => `<button class="li" data-i="${i}"><span class="t">${U.fmtDate(f.date).replace(/ \(.*/, '')} ${f.time}${i ? '' : '<small>가장 최근 백업</small>'}</span><span class="a num dim">${f.books > 1 ? `장부 ${f.books}개, ` : ''}${U.comma(f.count)}건</span></button>`).join('')}`, box => {
+    U.$$('[data-i]', box).forEach(b => { b.onclick = () => driveJob(null, '', async () => { toast('불러오는 중이에요'); const text = await Drive.download(list[+b.dataset.i].id); let d; try { d = Store.parseBackup(text); } catch (e) { toast('백업 파일이 깨져 있어요. 다른 날짜를 골라 주세요'); return; } closeSheet(); restoreSheet(d); }); });
+  });
+});
+const googleForget = el => confirmSheet('구글 백업을 지울까요?', '구글 드라이브에 있는 머니핏 백업이 모두 사라지고 되돌릴 수 없어요. 이 휴대폰의 기록은 그대로예요.', () => driveJob(el, '지우는 중', async () => { await Drive.forget(); S.settings.gAt = null; Store.save(true); render(); savedToast('구글 백업을 지우고 연결을 끊었어요'); }), '지우고 끊기');
+
 /* 백업 불러오기: 지금 기록과 파일을 나란히 보여주고 물어본 뒤에만 바꾼다 */
 function restoreSheet(d) {
   const nBooks = d.books ? d.books.list.length : 1, mine = Store.bookList().length, whole = nBooks > 1;      // whole: 파일에 장부가 여럿이면 모든 장부를 바꾼다
