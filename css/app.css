@@ -81,7 +81,7 @@ svg{flex:none;display:block}img{display:block}
 .tx,.li{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:8px 0;line-height:1.4}
 .tx .t,.li .t{flex:1 1 auto;min-width:0}.tx small,.li small{display:block;font-size:.9375rem;color:var(--dim);line-height:1.4;margin-top:2px}
 .tx .a,.li .a,.bud .a,.set .a{white-space:nowrap;text-align:right}.tx .soft{color:var(--dim)}
-.li .v{color:var(--dim);white-space:nowrap}.nav{gap:12px;min-height:56px}.nav svg:first-child{margin-right:4px}.nav .v+svg{color:var(--dim);margin:0 -4px 0 -4px}
+.li .v{color:var(--dim);white-space:nowrap}.nav{gap:12px;min-height:56px}.nav .v{flex:0 1 auto;min-width:3rem;max-width:60%;overflow:hidden;text-overflow:ellipsis;text-align:right}.nav svg:first-child{margin-right:4px}.nav .v+svg{color:var(--dim);margin:0 -4px 0 -4px}
 .dayh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:.9375rem;color:var(--dim);padding-bottom:6px}
 .list section+section,.grp+.grp,.mix+.grp{border-top:1px solid var(--line);margin-top:16px;padding-top:22px}.mix+.grp{border-top:0;margin-top:0}
 .led h3{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding-bottom:8px}.led h3 b{font-size:1.1875rem}.led h3 .num{display:flex;flex-wrap:wrap;gap:0 14px;font-size:.9375rem;color:var(--dim)}.led h3 .inc{color:inherit}
