@@ -785,9 +785,11 @@ const Store = (() => {
   }
   // 백업 파일을 읽어 검사만 한다. 현재 기록은 건드리지 않는다. 장부가 여럿이면 결과의 books에 나머지가 담긴다
   function parseBackup(text) {
-    const id = x => x && okId(x.id), check = d => {
+    const id = x => x && okId(x.id), fine = v => v === undefined || v === null || (typeof v === 'number' && isFinite(v)), ref = v => v === undefined || v === null || okId(v);
+    const lot = t => [t.qty, t.price, t.fee, t.now, t.ratio].every(fine) && ref(t.sid) && ref(t.asset) && (t.prices == null || (typeof t.prices === 'object' && Object.values(t.prices).every(fine)));      // 종목 기록의 수량과 가격
+    const check = d => {
       const ok = d && Array.isArray(d.accounts) && Array.isArray(d.txs)
-        && d.accounts.every(id) && (d.categories || []).every(id) && d.txs.every(t => id(t) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number' && isFinite(t.amount));
+        && d.accounts.every(id) && (d.categories || []).every(id) && d.txs.every(t => id(t) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number' && isFinite(t.amount) && lot(t));
       if (!ok) throw new Error('형식이 올바르지 않습니다');
       return normalize(d);
     };

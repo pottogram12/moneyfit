@@ -1,7 +1,7 @@
 // 2.0에서 새로 생긴 규칙만 하나씩 확인한다: 첫 평가금액, 환급, 고정 지출·수입, 백업
 // 사용법: node tests/rules.js
 const fs = require('fs'), vm = require('vm'), path = require('path'); process.env.TZ = 'Asia/Seoul';
-const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday,Term};', script = new vm.Script(src);
+const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday,Term,Bond};', script = new vm.Script(src);
 let ok = 0, bad = 0; const check = (n, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { bad++; } console.log((x === y ? 'PASS ' : 'FAIL ') + n + (x === y ? '' : `  나온 값 ${x}  맞는 값 ${y}`)); };
 function world(day, mem = {}) {
   let now = Date.parse(day + 'T20:00:00+09:00'); class FD extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
@@ -54,4 +54,21 @@ function world(day, mem = {}) {
   const Y = world('2027-03-10', { 'moneyfit.v1': JSON.stringify({ version: 1, accounts: [{ id: 'a', name: '옛 통장', type: 'cash', currency: 'KRW', opening: 5000 }], txs: [{ id: 't', date: '2027-01-01', kind: 'expense', amount: 1000, accountId: 'a', krw: 1000, currency: 'KRW', rate: 1 }], settings: { theme: 'mint', fs: 's', weekStart: 1 } }) }); check('1.0 데이터를 그대로 읽음', [Y.Store.balances().a.bal, Y.Store.get().settings.fs, Y.Store.get().recurring], [4000, 'm', []]); }
 // ---- 공휴일 ----
 { const { Holiday: H } = world('2027-01-01'), g = d => H.name(d); check('공휴일', [g('2026-09-25'), g('2027-02-07'), g('2027-02-09'), g('2028-01-27'), g('2027-05-03'), g('2027-03-02')], ['추석', '설날', '설날 대체공휴일', '설날', '노동절 대체공휴일', '']); }
+// ---- 2.3.0 종목 ----
+{ const { Store: S } = world('2027-03-10'), a = S.addAccount({ name: '증권', type: 'invest', opening: 1000000, openingDate: '2027-01-01' }), k = S.addStock(a.id, '가'), T = (kind, date, o) => S.addTx({ kind, date, accountId: a.id, sid: k, amount: 0, ...o }), h = () => { const x = S.balances()[a.id]; return [x.bal, x.h[k].qty, x.h[k].cost, x.sold]; };
+  const b1 = T('buy', '2027-02-01', { qty: 10, price: 10000, fee: 100 }); check('매수하면 수수료만큼만 줄어듦', h(), [999900, 10, 100100, 0]);
+  T('buy', '2027-02-02', { qty: 10, price: 12000, fee: 0 }); check('평균 가격은 섞어서 구함', h(), [999900 + 20000, 20, 220100, 0]);
+  const s1 = T('sell', '2027-02-03', { qty: 5, price: 15000, fee: 300 }); check('판 이익 = 받은 돈 - 산 금액의 몫', [s1.amount, h()[2]], [75000 - 300 - 55025, 165075]);
+  check('투자수익이고 수입이 아님', [S.flow('2027-02-01', '2027-02-28').income, S.sales('2027-02-01', '2027-02-28').win], [0, 19675]);
+  S.updateTx(b1.id, { price: 11000 }); check('지난 매수를 고치면 판 이익도 바뀜', S.tx(s1.id).amount, 75000 - 300 - (110100 + 120000) / 4);
+  check('산 날보다 앞선 날짜로는 못 팖', !!S.shortOf(a.id, k, { add: { kind: 'sell', date: '2027-01-31', qty: 1, createdAt: 1 } }), true); check('남은 수량이 충분하면 매수를 지울 수 있음', !!S.shortOf(a.id, k, { skip: b1.id }), false);
+  const bal = S.balances()[a.id].bal; T('split', '2027-02-04', { ratio: 10 }); check('분할해도 금액은 그대로', [S.balances()[a.id].bal, h()[1]], [bal, 150]); T('hold', '2027-02-05', { qty: 1, price: 900, now: 1500 }); check('가진 종목을 등록해도 계좌 금액은 그대로', S.balances()[a.id].bal, bal);
+  const j = JSON.parse(S.exportJSON()), n = S.get().txs.length; j.txs[0].qty = 'x'; let e = ''; try { S.importJSON(JSON.stringify(j)); } catch (x) { e = x.message; } check('수량이 망가진 백업은 받지 않음', [e, S.get().txs.length], ['형식이 올바르지 않습니다', n]); }
+// ---- 2.3.0 채권 ----
+{ const { Store: S, Bond: B, at } = world('2027-03-10'), a = S.addAccount({ name: '채권', type: 'bond', opening: 1e7, openingDate: '2027-01-01' }), b = B.clean({ face: 1e7, rate: 3.5, every: 3, end: '2028-08-31', tax: 15.4, to: null, auto: false, paid: '2027-03-09' });
+  check('이자 받는 날은 만기일에서 거꾸로', B.dates(b, '2027-03-09', '2028-08-31'), ['2027-05-31', '2027-08-31', '2027-11-30', '2028-02-29', '2028-05-31', '2028-08-31']); check('이자와 세금 (소득세 14%, 지방세 1.4%, 10원 아래 버림)', B.coupon(b), { gross: 87500, tax: 13470, net: 74030 });
+  check('이자 없는 채권', [B.dates({ ...b, every: 0 }, '2027-03-09', '2028-08-31').length, B.next({ ...b, every: 0 })], [0, null]); S.updateAccount(a.id, { bond: b }); check('받는 날 전에는 알리지 않음', B.due(a), null); at('2027-09-01'); check('밀린 이자 두 번', B.due(a).days, ['2027-05-31', '2027-08-31']); check('잘못된 값은 버림', [B.clean({ ...b, every: 2 }), B.clean({ ...b, face: 'x' }), B.clean({ ...b, end: 'x' })], [null, null, null]); }
+// ---- 2.3.0 부동산 ----
+{ const { Store: S } = world('2027-03-10'), p = S.addAccount({ name: '통장', opening: 1e6 }), e = S.addAccount({ name: '집', type: 'estate', opening: 3e8 }); S.addTx({ kind: 'expense', accountId: p.id, amount: 1000, asset: e.id, date: '2027-02-01', categoryId: 'c_home' }); S.addTx({ kind: 'income', accountId: p.id, amount: 5000, asset: e.id, date: '2027-02-02', categoryId: 'i_etc' }); S.addTx({ kind: 'expense', accountId: p.id, amount: 7, date: '2027-02-02' });
+  const f = S.assetFlow(e.id, '2027-01-01', '2027-03-10'); check('그 집에 오간 돈만 모음', [f.in, f.out, f.list.length], [5000, 1000, 2]); }
 console.log(`\n${ok}/${ok + bad} 통과`); process.exit(bad ? 1 : 0);
