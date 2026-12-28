@@ -42,6 +42,7 @@ const PALETTE = ['#7c6cf0','#e2789b','#2fa78c','#3d6ee0','#dfa42c','#e8734a','#5
 
 const DEFAULT_SETTINGS = {
   fs: 'm',                // 글자 크기 m | l | xl
+  wood: 'birch',          // 나무 색 birch | ash | oak | cherry | walnut
   weekStart: 1,           // 1 = 월요일
   monthStartDay: 1,       // 급여일 기준 월 시작일
   showKorean: true,       // 금액 한글 읽기
@@ -362,13 +363,14 @@ const Store = (() => {
       if (s) { s.bal -= t.amount; s.basis -= t.amount; }
       const d = state[t.toAccountId], to = (t.toAmount != null ? t.toAmount : t.amount);
       if (d) { d.bal += to; d.basis += to; }
-    } else if (s) {
+    } else if (t.kind === 'sell') { if (s) s.sold = (s.sold || 0) + t.amount; }     // 판 돈은 계좌에 남는다. 이익·손실만 센다
+    else if (s) {
       const before = s.bal;
       // 돈이 들어온 적 없는 계좌의 첫 평가금액은 '원래 있던 돈'이다. 손익이 아니라 원금으로 본다
       // (base: 넣은 돈이 조금 있었어도 '원래 있던 돈'이라고 답한 경우)
       const first = t.kind === 'valuation' && (!!t.base || (Math.abs(s.bal) < 1e-9 && Math.abs(s.basis) < 1e-9));
       s.bal = t.amount;
-      if (t.kind === 'valuation') { s.lastValued = t.date; if (first) s.basis = t.amount; }       // 평가손익 = bal - basis
+      if (t.kind === 'valuation') { s.lastValued = t.date; if (first) s.basis = t.amount; }       // gain = bal - basis (원금과의 차이)
       else s.basis += t.amount - before;
       return { before, first };
     }
@@ -379,7 +381,7 @@ const Store = (() => {
     const state = {};
     for (const a of db.accounts) {
       const on = !date || startOf(a) <= date;
-      state[a.id] = { ...(on ? openingState(a) : { bal: 0, basis: 0 }), lastValued: null, acc: a };
+      state[a.id] = { ...(on ? openingState(a) : { bal: 0, basis: 0 }), sold: 0, lastValued: null, acc: a };
     }
     for (const t of sorted()) { if (date && t.date > date) break; apply(state, t); }
     for (const k in state) state[k].gain = state[k].bal - state[k].basis;
@@ -482,6 +484,16 @@ const Store = (() => {
     return out;
   }
   const valuationGain = (from, to) => breakdown(from, to).valuation;
+  // 주식을 팔아서 난 이익과 손실 (원화). 수입·지출·순저축에는 넣지 않는다
+  function sales(from, to) {
+    const r = { win: 0, lose: 0, count: 0 };
+    db.txs.forEach(t => {
+      if (t.kind !== 'sell' || t.date < from || t.date > to) return;
+      const a = account(t.accountId); if (!a || a.include === false) return;
+      const v = t.krw != null ? t.krw : t.amount * (t.rate || 1); r.count++; if (v >= 0) r.win += v; else r.lose -= v;
+    });
+    return r;
+  }
   const fxGain = (from, to) => breakdown(from, to).fx;
 
   /* ===== 고정 지출·수입 =====
@@ -589,7 +601,7 @@ const Store = (() => {
     addAccount, account, updateAccount, removeAccount, startOf,
     addTx, updateTx, removeTx, tx, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming, frequent,
-    balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, fxGain,
+    balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,
     exportJSON, parseBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, blank,
   };
 })();

@@ -26,8 +26,7 @@ const Charts = (() => {
     const total = U.sum(items.map(x => x.value)); if (!total) return '';
     const R = 50, C = 2 * Math.PI * R; let at = 0;
     const gap = items.length > 1 ? 2.2 : 0;
-    return `<div class="donut"><svg aria-hidden="true" viewBox="0 0 140 140">${items.map(x => { const L = x.value / total * C, s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x.color}" stroke-width="32" stroke-dasharray="${Math.max(.6, L - gap).toFixed(2)} ${(C - Math.max(.6, L - gap)).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 70 70)"/>`; at += L; return s; }).join('')}</svg>
-      <ul>${items.map(x => `<li><i style="background:${x.color}"></i><span class="ellip">${U.esc(x.label)}</span><b class="num">${(x.value / total * 100).toFixed(1)}%</b></li>`).join('')}</ul></div>`;
+    return `<svg class="donut" aria-hidden="true" viewBox="0 0 140 140">${items.map(x => { const L = x.value / total * C, s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x.color}" stroke-width="32" stroke-dasharray="${Math.max(.6, L - gap).toFixed(2)} ${(C - Math.max(.6, L - gap)).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 70 70)"/>`; at += L; return s; }).join('')}</svg>`;
   }
   const bar = (v, max, over) => `<div class="bar" role="img" aria-label="${max > 0 ? Math.round(v / max * 100) : 0}퍼센트"><i class="${over ? 'over' : ''}" style="width:${max > 0 ? U.clamp(v / max * 100, 0, 100).toFixed(1) : 0}%"></i></div>`;
   return { line, group, donut, bar };

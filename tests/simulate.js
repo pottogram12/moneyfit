@@ -54,10 +54,10 @@ function runUser(idx){
  rule('월세/관리비',ri(30,60)*1e4,'month',5);rule('통신비',ri(25,70)*1e3,'month',30);rule('구독료',14900,'month',31);if(p.tx>=6)rule('학원비',ri(3,9)*1e4,'week',0,{wd:ri(0,6)});rule('자동차 보험',ri(30,90)*1e4,'year',ri(1,28),{mo:ri(1,12)});if(idx%3===0)rule('적금',1e5,'month',28,{x:{kind:'transfer',toAccountId:save,categoryId:null}});
  const isDue=(q,d)=>q.freq==='week'?new Date(toMs(d)).getUTCDay()===q.wd:(q.freq==='month'||+d.slice(5,7)===q.mo)&&+d.slice(8)===Math.min(q.day,+mEnd(d.slice(0,7)).slice(8));
  const st={n:p.n,idx,actions:{},balChecks:0,balWrong:0,balWorst:0,flowChecks:0,flowWrong:0,nan:0,errors:[],restores:0,restoreBad:0,sameDayVal:0,vals:0,dblVal:0,transp:{},size:[],negZero:0};
- const act=k=>st.actions[k]=(st.actions[k]||0)+1;
+ const sold={};const act=k=>st.actions[k]=(st.actions[k]||0)+1;
  function replay(until){ // 독립 재계산
   const L=ev.filter(e=>e.d<=until).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.s-y.s);const b={};for(const i in acc)b[i]=acc[i].opening;
-  for(const e of L){if(e.k==='expense')b[e.a]-=e.m;else if(e.k==='income'||e.k==='refund')b[e.a]+=e.m;else if(e.k==='transfer'){b[e.a]-=e.m;b[e.to]+=e.tm}else b[e.a]=e.m}
+  for(const e of L){if(e.k==='expense')b[e.a]-=e.m;else if(e.k==='income'||e.k==='refund')b[e.a]+=e.m;else if(e.k==='transfer'){b[e.a]-=e.m;b[e.to]+=e.tm}else if(e.k!=='sell')b[e.a]=e.m}
   return b}
  function checkBal(d,tag){const b=replay('9999'),s=Store.balances();for(const i in acc){st.balChecks++;const got=s[i].bal,t=b[i]/10**dec[acc[i].cur];const diff=Math.abs(got-t);if(!(diff<=1e18))st.nan++;if(diff>=.5/10**dec[acc[i].cur]){st.balWrong++;if(st.errors.length<5)st.errors.push([tag,d,acc[i].name,got,t])}st.balWorst=Math.max(st.balWorst,diff);if(U.fx(got,acc[i].cur).match(/-0(\.0+)?$/))st.negZero++}}
  let lastVal=START,refundDue=null; const monthTrans={};
@@ -98,6 +98,7 @@ function runUser(idx){
   for(const a of [kr,us])if(a&&(due||(dep===a&&R()<.5))){const c=acc[a].cur;const v=c==='KRW'?Math.round(H[a]):Math.round(H[a]*100)/100;add({date:d,kind:'valuation',accountId:a,amount:v,memo:''});H[a]=v;st.vals++;act('평가금액 갱신');
     if(R()<.05){H[a]*=1.003;const v2=c==='KRW'?Math.round(H[a]):Math.round(H[a]*100)/100;add({date:d,kind:'valuation',accountId:a,amount:v2});H[a]=v2;st.dblVal++;act('평가금액 갱신')}}
   if(due)lastVal=d;
+  for(const a of [kr,us])if(a&&R()<1/45){const v=acc[a].cur==='KRW'?ri(-200,300)*1000:ri(-20000,30000)/100;if(v){add({date:d,kind:'sell',accountId:a,amount:v,memo:'매도'});const w=v*(Store.rate(acc[a].cur)||1),m=d.slice(0,7);const q=sold[m]=sold[m]||[0,0];w>=0?q[0]+=w:q[1]-=w;act('매도')}}
   // 수정·삭제·잔액 맞추기
   if(R()<.03&&ev.length>20){const e=ev[ev.length-1-ri(0,Math.min(ev.length-1,60))];if(e.k==='expense'&&acc[e.a].cur==='KRW'){const na=ri(1,90)*500;Store.updateTx(e.id,{amount:na,categoryId:'c_food',rate:1});e.m=na;e.c='c_food';e.r=1;act('기록 수정')}}
   if(R()<.012&&ev.length>20){const i=ev.length-1-ri(0,Math.min(ev.length-1,60));if(ev[i].k==='expense'){Store.removeTx(ev[i].id);ev.splice(i,1);act('기록 삭제')}}
@@ -117,6 +118,7 @@ function runUser(idx){
  for(const d of DAYS){const m=d.slice(0,7);const o=M[m]=M[m]||{inc:0,exp:0,val:0,fx:0,adj:0,cat:{},refund:0};
   for(const c of['USD','JPY'])if(rateLog[c].length){const r=rAt(c,d);if(r!==prevR[c]){for(const i in acc)if(acc[i].cur===c)o.fx+=u(i,b[i])*(r-prevR[c]);prevR[c]=r}}
   for(;j<S1.length&&S1[j].d===d;j++){const e=S1[j],w=u(e.a,e.m);
+   if(e.k==='sell')continue;
    if(e.k==='refund'){b[e.a]+=e.m;const q=M[e.rm];q.exp-=w*e.r;q.cat[e.c]=(q.cat[e.c]||0)-w*e.r;o.refund+=w*e.r}
    else if(e.k==='expense'){b[e.a]-=e.m;o.exp+=w*e.r;o.cat[e.c]=(o.cat[e.c]||0)+w*e.r}else if(e.k==='income'){b[e.a]+=e.m;o.inc+=w*e.r;}
    else if(e.k==='transfer'){b[e.a]-=e.m;b[e.to]+=e.tm}else{const first=e.k==='valuation'&&b[e.a]===0&&!moved.has(e.a),del=u(e.a,e.m-b[e.a])*rAt(acc[e.a].cur,d);if(first)st.first=(st.first||0)+1;else if(e.k==='valuation')o.val+=del;else o.adj+=del;b[e.a]=e.m}
@@ -126,9 +128,9 @@ function runUser(idx){
  st.months=[];
  for(const m in M){const o=M[m],f=m+'-01',t=mEnd(m);const fl=Store.flow(f,t),v=Store.valuationGain(f,t),x=Store.fxGain(f,t),E=Store.totalKRWAt(t).total;
   st.flowChecks++;let catOk=true;for(const c in o.cat)if(!near(fl.byCat[c]||0,o.cat[c]))catOk=false;
-  const r={m,inc:near(fl.income,o.inc),exp:near(fl.expense,o.exp),cat:catOk,end:near(E,o.end,2),val:near(v,o.val,2),fx:near(x,o.fx,2),vApp:v,vTrue:o.val,fxApp:x,fxTrue:o.fx,adj:near(Store.breakdown(f,t).adjust,o.adj,2)};
+  const sa=Store.sales(f,t),sb=sold[m]||[0,0];const r={m,sell:near(sa.win,sb[0])&&near(sa.lose,sb[1]),inc:near(fl.income,o.inc),exp:near(fl.expense,o.exp),cat:catOk,end:near(E,o.end,2),val:near(v,o.val,2),fx:near(x,o.fx,2),vApp:v,vTrue:o.val,fxApp:x,fxTrue:o.fx,adj:near(Store.breakdown(f,t).adjust,o.adj,2)};
   if([fl.income,fl.expense,v,x,E].some(q=>!isFinite(q)))st.nan++;
-  if(!r.inc||!r.exp||!r.cat||!r.end||!r.val||!r.fx||!r.adj)st.flowWrong++;st.months.push(r)}
+  if(!r.inc||!r.exp||!r.cat||!r.end||!r.val||!r.fx||!r.adj||!r.sell)st.flowWrong++;st.months.push(r)}
  // 엑셀 데이터 대조
  const X=buildExportRows(START,END);const sx=X.txRows.slice(1).filter(r=>r[2]==='지출').reduce((a,r)=>a+r[9],0),se=ev.filter(e=>e.k==='expense').reduce((a,e)=>a+Math.round(u(e.a,e.m)*e.r),0);
  st.xlsx={rows:X.txRows.length-1===ev.length,exp:Math.abs(sx-se)<ev.length*.01+5,months:X.monthRows.length-1};
