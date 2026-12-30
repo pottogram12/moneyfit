@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.4.5';
+const APP_VERSION = '2.5.0';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -13,6 +13,8 @@ const App = {
 };
 let S = null;
 const esc = U.esc, $ = U.$;
+// 손가락으로 쓰는 화면이면 기록 창을 열 때 자판을 띄우지 않는다. 계좌를 먼저 고를 수 있게. 자판이 따로 있는 컴퓨터에서는 바로 칠 수 있게 둔다
+const typeNow = el => { if (!matchMedia('(pointer: coarse)').matches) el.focus({ preventScroll: true }); };
 
 /* ---------- 알림·겹치는 창 ---------- */
 function toast(msg) {
@@ -20,7 +22,7 @@ function toast(msg) {
   clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 2600);
 }
 // 실제로 저장된 뒤에만 "했어요"라고 알린다 (실패 안내는 Store.onSaveError가 맡는다)
-function savedToast(msg) { Store.flush().then(() => toast(msg), () => {}); }
+function savedToast(msg) { Store.flush().then(() => toast(newsOr(msg)), () => {}); }
 
 const Sheets = [];
 function openSheet(title, html, onMount, opt = {}) {
@@ -223,7 +225,7 @@ const PAGES = {};                 // forms.js가 나머지를 채운다
 // 기록 단추가 여는 종류: 달력은 지출·수입 보기를, 내역은 고른 필터를 따른다
 const addKind = () => (App.tab === 'cal' ? App.calKind : App.tab === 'list' && ['income', 'transfer'].includes(App.filter) ? App.filter : 'expense');
 function render() {
-  S = Store.get();
+  S = Store.get(); goalsMet(); if (App.news) setTimeout(() => { if (App.news) toast(newsOr('')); }, 700);
   document.documentElement.dataset.fs = S.settings.fs; paintTheme(S.settings.wood);
   const p = App.pages[App.pages.length - 1];
   $('#app').classList.toggle('sub', !!p);
@@ -282,6 +284,7 @@ function notice() {
   const box = (text, act, btn, more = '') => `<div class="alert"><span class="grow">${text}</span>${more}<button class="btn sm" ${act}>${btn}</button></div>`;
   if (S.settings.sample) return box($t('지금은 예시로 넣은 기록이에요.'), 'data-act="endSample"', $t('지우고 시작'));
   if (inSafari() && !(S.settings.homeSnooze >= U.today())) return box($t('홈 화면에 추가해 주세요. 사파리에서만 쓰면 오래 안 열었을 때 기록이 지워질 수 있어요.'), 'data-act="page" data-v="help"', $t('방법'), $t('<button class="lnk" data-act="homeLater">나중에</button>'));
+  if (rested()) return box($t`마지막 기록이 ${restDays()}일 전이에요. 지금 잔액부터 이어서 적을 수 있어요.`, 'data-act="restart"', $t('잔액 적기'), $t('<button class="lnk" data-act="restLater">나중에</button>'));
   const due = backupDue();
   if (due) return box(due, `data-act="${S.settings.gAt ? 'gBackup' : 'backup'}"`, S.settings.gAt ? $t('구글에 백업') : $t('백업'), $t`<button class="lnk" data-act="snooze">나중에</button>`);
   return '';
@@ -381,14 +384,14 @@ function tabStats() {
     <div class="blk">${seg('unit', [['day', $t('일')], ['week', $t('주')], ['month', $t('월')], ['year', $t('년')]], u)}
       <div class="hero" style="margin-top:26px"><span>${lead ? $t('순저축') : $t('지출')}</span><b class="big num ${lead && f.net < 0 ? 'red' : ''}">${lead ? signed(f.net) : won(f.expense)}</b>
       ${lead ? $t`<div class="big-bar plain">${Charts.bar(f.expense, f.income, f.net < 0)}</div><div class="between ends num"><span>지출 ${won(f.expense)}</span><span>수입 ${won(f.income)}</span></div>` : ''}${f.refund ? $t`<p class="hint">지출은 환급 ${won(f.refund)}을 뺀 금액이에요.</p>` : ''}</div>
-      ${sold.count && lead ? facts([[$t('투자수익'), signed(invested), invested < 0 ? 'red' : ''], [$t('순저축과 투자수익'), `<b>${signed(f.net + invested)}</b>`]]) : ''}</div>
+      ${sold.count && lead ? facts([[$t('투자수익'), signed(invested), invested < 0 ? 'red' : ''], [$t('순저축과 투자수익'), `<b>${signed(f.net + invested)}</b>`]]) : ''}${f.expense > 0 ? facts(compareRows(u, p, to, f)) : ''}</div>
     ${old ? $t`<div class="blk"><div class="alert" style="margin:0"><span class="grow">예전 환급 기록을 돈을 쓴 달의 지출에서 뺄 수 있어요.</span><button class="btn sm" data-act="page" data-v="refunds">보기</button></div></div>` : ''}
     <div class="blk"><h2>가장 많이 쓴 곳</h2>${exp.length ? $t`<button class="topcat" ${goTo(exp[0])}>${Charts.donut(tone)}<span class="grow"><span class="ellip">${esc(exp[0].label)}</span><b class="num">${won(exp[0].value)}</b><small>지출의 ${pct(exp[0], all)}</small></span></button>${rowsOf(more, all, true)}${!App.allCats && exp.length > 5 ? $t`<button class="lnk" data-act="allCats">나머지 ${exp.length - 5}개 보기</button>` : ''}` : $t('<p class="dim" style="padding:6px 0">이 기간에는 지출이 없어요.</p>')}</div>
     <div class="blk">${seg('metric', [['expense', $t('지출')], ['income', $t('수입')], ['total', $t('총자산')]], App.metric)}${Charts.line('stats', pts, App.pts.stats, n2 => won(n2), $t('기간별 금액'))}</div>
     ${inc.length ? $t`<div class="blk"><h2>수입</h2>${rowsOf(inc, f.income)}</div>` : ''}
     ${sold.count ? $t`<div class="blk"><div class="between"><h2>투자수익</h2><b class="num ${invested < 0 ? 'red' : ''}">${signed(invested)}</b></div>${(sold.win && sold.lose ? [[$t('판 이익'), sold.win, 1], [$t('판 손실'), sold.lose, -1]] : []).map(([k, v, d]) => `<div class="li"><span class="t">${k}</span><span class="a num ${d < 0 ? 'red' : ''}">${signed(v * d)}</span></div>`).join('')}<p class="hint">주식, 채권, 부동산을 팔아서 난 이익과 손실이에요. 수입과 지출에는 넣지 않아요.</p></div>` : ''}
     <div class="blk"><div class="between"><h2>총자산 변화</h2><b class="num">${signed(a1 - a0)}</b></div>${lines.map(([k, v]) => `<div class="li"><span class="t">${k}</span><span class="a num ${v < 0 ? 'red' : ''}">${signed(v)}</span></div>`).join('')}</div>
-    <div class="blk"><button class="btn line" style="width:100%" data-act="export">엑셀로 내보내기</button></div>`;
+    <div class="blk">${u === 'year' ? nav('year', `data-v="${p.from.slice(0, 4)}"`, $t`${p.from.slice(0, 4)}년 결산`, '', 'cal') : ''}${nav('page', 'data-v="mile"', $t('이정표'), '', 'flag')}<button class="btn line" style="width:100%;margin-top:12px" data-act="export">엑셀로 내보내기</button></div>`;
 }
 PAGES.catList = p => {
   const c = Store.category(p.id), r = p.from ? p : periodRange('month', App.cursor), list = Store.txsIn('0000', '9999').filter(t => t.categoryId === p.id && (t.kind === 'refund' ? Store.refDay(t) >= r.from && Store.refDay(t) <= r.to : t.date >= r.from && t.date <= r.to));
@@ -444,6 +447,8 @@ PAGES.menu = () => {
       ${nav('budget', '', $t('예산'), s.budgetTotal ? won(s.budgetTotal) : $t('정하기'), 'pie')}
       ${nav('page', 'data-v="rules"', $t('고정 지출·수입'), rules ? $t`${rules}개` : '', 'rep')}
       ${nav('rates', '', $t('환율'), used.join(', '), 'fx')}</div>
+    <div class="blk">
+      ${nav('page', 'data-v="mile"', $t('이정표'), goalsOf().length ? $t`목표 ${goalsOf().length}개` : '', 'flag')}</div>
     <div class="blk">
       ${nav('page', 'data-v="backup"', $t('백업·복원'), since, 'save')}
       ${nav('page', 'data-v="inbox"', $t('은행 내역 가져오기'), '', 'bank')}

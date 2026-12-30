@@ -29,7 +29,7 @@ python3 -m http.server 8080
 | 파일 | 하는 일 |
 |---|---|
 | `js/store.js` | 저장, 자산 종류, 잔액·환급·매도·고정 지출 계산, 백업 |
-| `js/quick.js` | 빨리 적기: 자주 적는 이름, 이름으로 카테고리 고르기, 카드·은행 문자와 거래내역 표 읽기, 지출이 아닌 돈 가려내기 |
+| `js/quick.js` | 빨리 적기: 즐겨찾기한 이름, 이름으로 카테고리 고르기, 카드·은행 문자와 거래내역 표 읽기, 지출이 아닌 돈 가려내기 |
 | `js/paste.js` | 한꺼번에 넣기: 확인 화면, 겹친 기록 빼기, 은행 잔액에 맞추기, 칸 직접 고르기, 되돌리기 |
 | `js/filein.js` | 은행 파일 읽기: 엑셀(비밀번호 포함), 옛 엑셀 .xls, CSV, 표로 된 .xls |
 | `js/term.js` | 예금·적금과 채권의 이자, 만기, 세금 계산 |
@@ -37,6 +37,7 @@ python3 -m http.server 8080
 | `js/gdrive.js` | 구글 드라이브 백업 |
 | `js/forms.js` | 입력 화면, 만기 처리, 설정, 백업, 내보내기 |
 | `js/ways.js` | 계좌 종류마다 적는 방식(매수·매도, 입금·출금, 갚기 등)과 기록 창의 머리 |
+| `js/mile.js` | 이정표: 목표, 달마다 한 문장, 지난달·작년과 비교, 한 해 결산, 전체 기간 그래프, 지금 잔액부터 다시 시작 |
 | `js/dates.js` | 날짜 창: 적은 날짜 읽기, 스크롤로 고르기 |
 | `js/lang.js`, `js/lang/*.js` | 화면 글의 언어. 코드에는 한국어로 적고 `$t()`로 감싸면 언어 표에서 찾음 |
 | `js/assets.js` | 주식 종목, 부동산, 채권 화면, 종류별로 모아 보기 |
@@ -92,6 +93,7 @@ python3 tests/paste.py .                 # 한꺼번에 넣기, 은행 파일 (t
 python3 tests/match.py .                 # 이미 적은 기록을 빼는 정확도
 python3 tests/fixes.py .                 # 2.3.3에서 고친 8가지 (playwright 필요)
 python3 tests/ways.py .                  # 계좌 종류마다 적는 방식, 카테고리와 예산 (playwright 필요)
+python3 tests/mile.py .                  # 이정표, 계좌 칸의 안내, 자판 (playwright 필요)
 python3 tests/more.py .                  # 2.4.3에서 더한 화면 (playwright 필요)
 python3 tests/lang.py .                  # 언어마다 모든 화면을 열어 남은 한글과 넘침 찾기 (playwright 필요)
 node tools/lang.js                       # 언어 표에 빠진 글 찾기 (acorn, acorn-walk 필요)

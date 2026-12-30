@@ -55,12 +55,12 @@ function txForm(opt = {}) {
   const html = $t`<div class="rec">${recTop('f_date', t ? t.date : opt.date || U.today())}
     <div class="blk"><div class="seg" role="group" id="f_kind"></div>
       <div class="amt"><div class="between">${whoSelect('f_acct', '')}<span class="hint num" id="f_hint"></span>${t ? '' : $t('<button class="lnk" id="f_sms">문자 붙여넣기</button>')}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" value="${t ? U.maskNumber(String(flip ? t.toAmount : t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
-        <div id="f_freq" role="group" aria-label="자주 적는 이름"></div><div id="f_quick"></div>
+        <div id="f_freq" role="group" aria-label="즐겨찾기"></div><div id="f_quick"></div>
         <div id="f_feebox"><div class="between"><label for="f_fee" id="f_feel"></label><div class="sfx"><input id="f_fee" class="num" autocomplete="off" enterkeyhint="next" placeholder="없으면 비워 두기" value="${feeWas ? U.maskNumber(String(feeWas.amount), true) : ''}"><span class="u" id="f_feeu"></span></div></div><p class="hint num" id="f_feeh"></p></div></div></div>
     <div class="blk recb">
-      <div id="f_tobox"><label class="lab" for="f_to" id="f_tol"></label><select id="f_to"></select></div>
+      <div id="f_tobox"><label class="lab" for="f_to" id="f_tol"></label><select id="f_to"></select><dl class="way num" id="f_way"></dl></div>
       <div class="field" id="f_toamtbox"><label for="f_toamt" id="f_toamtl">받는 금액</label><div class="sfx"><input id="f_toamt" class="num" inputmode="decimal" value="${t && t.toAmount != null ? U.maskNumber(String(flip ? t.amount : t.toAmount), true) : ''}"><span class="u" id="f_tounit"></span></div><p class="hint">비워 두면 적어 둔 환율로 계산해요.</p></div>
-      <div class="field" id="f_memobox"><label for="f_memo">메모</label><input id="f_memo" autocomplete="off" enterkeyhint="done" value="${t ? esc(t.memo) : ''}"></div>
+      <div class="field" id="f_memobox"><div class="between memol"><label for="f_memo">메모</label><button class="lnk" id="f_fav" hidden></button></div><input id="f_memo" autocomplete="off" enterkeyhint="done" value="${t ? esc(t.memo) : ''}"></div>
       <div id="f_sug" role="group" aria-label="비슷한 이름"></div>
       <div id="f_catbox"><div class="lab">카테고리</div><div class="cats" id="f_cats"></div></div>
       <div id="f_backbox" class="note" style="margin-top:12px"></div>
@@ -118,13 +118,13 @@ function txForm(opt = {}) {
       q('#f_cats').innerHTML = show.map(([id, ic, n]) => `<button class="${id === cur ? 'on' : ''}" data-c="${esc(id)}" aria-pressed="${id === cur}">${Icon.chip(ic)}<span>${esc(n)}</span></button>`).join('') + (all || tiles.length <= 9 ? $t`<button data-c="__new">${Icon.chip('plus')}<span>추가</span></button>` : $t`<button data-c="__all">${Icon.chip('more')}<span>더 보기</span></button>`);
       paintBack();
     }
-    // 자주 적는 이름은 금액 아래에(자판이 올라와도 보이게), 메모를 치는 동안 비슷한 이름은 메모 아래에. 고르면 메모, 카테고리, 계좌가 채워진다
+    // 즐겨찾기한 이름은 금액 아래에(자판이 올라와도 보이게), 메모를 치는 동안 비슷한 이름은 메모 아래에. 고르면 메모, 카테고리, 계좌가 채워진다
     const nameChips = (at, list) => {
       const was = at.firstChild ? at.firstChild.scrollLeft : 0;       // 옆으로 밀어 둔 자리를 지킨다
-      at.innerHTML = `<div class="freq">${list.map((x, i) => `<button class="chip ${chip && x.name === chip ? 'on' : ''}" data-i="${i}"><span class="ellip">${esc(x.name || catName(Store.category(x.categoryId)))}</span>${x.amount ? `<b class="num">${hidden() ? '•••••' : x.currency === 'KRW' ? U.won(x.amount) : U.fx(x.amount, x.currency)}</b>` : ''}</button>`).join('')}</div>`; if (was) at.firstChild.scrollLeft = was;
+      at.innerHTML = `<div class="freq">${list.map((x, i) => `<button class="chip ${chip && x.name === chip ? 'on' : ''}" data-i="${i}"><span class="ellip">${esc(x.name)}</span>${x.amount ? `<b class="num">${hidden() ? '•••••' : x.currency === 'KRW' ? U.won(x.amount) : U.fx(x.amount, x.currency)}</b>` : ''}</button>`).join('')}</div>`; if (was) at.firstChild.scrollLeft = was;
       at.onmousedown = e => e.preventDefault();
       U.$$('[data-i]', at).forEach(b => { b.onclick = () => {
-        const x = list[+b.dataset.i], a = Store.account(x.accountId), free = !special() && plain(a); memo.value = chip = x.name; sums = x.amount || hidden() ? [] : x.amounts; cat = x.categoryId; picked = !x.name; back = guessed = false;       // 고른 뒤 메모를 고치면 카테고리도 다시 본다
+        const x = list[+b.dataset.i], a = Store.account(x.accountId), free = !special() && plain(a); memo.value = chip = x.name; sums = x.amount || hidden() ? [] : x.amounts; cat = x.categoryId; picked = false; back = guessed = false;       // 고른 뒤 메모를 고치면 카테고리도 다시 본다
         if (a && !a.archived) { if (free) { home = x.accountId; fillAcct(); } else if (way.dir === 'in' || way.via) to.value = x.accountId; }
         if (way.dir === 'out') fillTo(x.toAccountId);
         // 늘 같은 금액으로 적는 이름이면 금액도 채운다. 손으로 친 금액은 바꾸지 않는다
@@ -134,9 +134,13 @@ function txForm(opt = {}) {
     };
     // 주식·예금처럼 따로 적는 계좌에서는 그 계좌에 적었던 이름만 보여준다
     const mine = x => (way.via ? x.asset : way.dir === 'in' ? x.toAccountId : x.accountId) === home && (!way.cat || x.categoryId === way.cat);
+    const favs = () => S.settings.favs || [], isFav = n => favs().some(x => x.k === kind && x.n === n);
+    function paintFav() { const n = memo.value.trim(), b = q('#f_fav'), on = isFav(n); b.hidden = !n; b.setAttribute('aria-pressed', on); b.innerHTML = Icon.svg('star', 20, 1.9) + (on ? $t('즐겨찾기에서 빼기') : $t('즐겨찾기')); }
+    q('#f_fav').onmousedown = e => e.preventDefault();
+    q('#f_fav').onclick = () => { const n = memo.value.trim(), on = isFav(n); S.settings.favs = on ? favs().filter(x => !(x.k === kind && x.n === n)) : [...favs(), { k: kind, n }]; Store.save(true); paintFreq(); toast(on ? $t('즐겨찾기에서 뺐어요') : $t('기록할 때 금액 아래에 보여드릴게요')); };
     function paintFreq() {
-      if (t) return;
-      const now = memo.value.trim(), from = special() ? S.txs.filter(mine) : S.txs, ok = x => (kind === 'transfer' ? Store.account(x.toAccountId) && (special() || plain(Store.account(x.accountId))) : Store.category(x.categoryId) && (special() || plain(Store.account(x.accountId)))), top = Quick.names(from, kind, U.today()).filter(ok), like = now && now !== chip ? Quick.names(from, kind, U.today(), now, 6).filter(ok) : [], c = guessed && Store.category(cat);
+      paintFav(); if (t) return;
+      const now = memo.value.trim(), from = special() ? S.txs.filter(mine) : S.txs, ok = x => (kind === 'transfer' ? Store.account(x.toAccountId) && (special() || plain(Store.account(x.accountId))) : Store.category(x.categoryId) && (special() || plain(Store.account(x.accountId)))), top = Quick.names(from, kind, U.today(), '', 99, favs().filter(x => x.k === kind).map(x => x.n)).filter(ok), like = now && now !== chip ? Quick.names(from, kind, U.today(), now, 6).filter(ok) : [], c = guessed && Store.category(cat);
       if (top.length) nameChips(q('#f_freq'), top); else q('#f_freq').innerHTML = '';
       if (like.length) nameChips(q('#f_sug'), like); else q('#f_sug').innerHTML = c ? $t`<p class="hint">카테고리를 ${esc(toward(catName(c)))} 골랐어요.</p>` : '';
     }
@@ -150,9 +154,15 @@ function txForm(opt = {}) {
     const payer = () => (src() === AWAY ? null : feePayer(Store.account(src()), Store.account(dst()))), word = () => (special() ? way : moveWay(Store.account(src()), Store.account(dst()))), feeWord = () => word().fee || $t('수수료');
     function paintFee(cur) {
       const on = kind === 'transfer' && !!way.fee && src() !== AWAY && dst() !== AWAY, n = U.unmask(fee.value), a = payer(); q('#f_feebox').hidden = !on; if (!on) return; q('#f_feel').textContent = feeWord();
-      const c = a ? a.currency : cur, sell = a && a.id !== src(), [gone, get] = both(), F = x => (c === 'KRW' ? U.won(x) : U.fx(x, c)); q('#f_feeu').textContent = unitOf(c); fee.inputMode = modeOf(c);
-      q('#f_feeh').innerHTML = n > 0 && a ? $t`${sell ? $t`${esc(a.name)}에 모두 <b>${F(Math.max(0, get - n))}</b> 들어와요` : $t`${esc(a.name)}에서 모두 <b>${F(gone + n)}</b> 나가요`}. ${feeWord() === $t('이자', '단추') ? $t('이자는 지출로 적어요.') : $t('수수료는 지출로 적어요.')}` : '';
+      const c = a ? a.currency : cur; q('#f_feeu').textContent = unitOf(c); fee.inputMode = modeOf(c);
+      q('#f_feeh').textContent = feeWord() === $t('이자', '단추') ? $t('이자는 지출로 적어요.') : $t('수수료는 지출로 적어요.');       // 모두 얼마가 나가는지는 아래 두 줄(paintWay)에 있다
       q('#f_feeh').hidden = !(n > 0);
+    }
+    // 돈이 어느 계좌에서 나가 어느 계좌로 들어가는지 저장하기 전에 보여준다. 수수료는 빠지는 쪽에 더한다
+    function paintWay() {
+      const on = kind === 'transfer' && !!to.value, [gone, get] = both(), n = q('#f_feebox').hidden ? 0 : U.unmask(fee.value), a = n > 0 && payer(), F = (id, v) => (curOf(id) === 'KRW' ? U.won(v) : U.fx(v, curOf(id))), nm = id => { const f = farOf(id); return id === AWAY ? AWAY_NAME : f ? f.a.name : acctName(id); };
+      q('#f_way').hidden = !on; if (!on) return;
+      q('#f_way').innerHTML = [[src(), '-', gone + (a && a.id === src() ? n : 0), $t('나감')], [dst(), '+', Math.max(0, get - (a && a.id === dst() ? n : 0)), $t('들어옴')]].map(([id, k, v, w]) => `<div><dt class="ellip">${esc(nm(id))}</dt><dd>${v > 0 ? k + F(id, v) : w}</dd></div>`).join('');
     }
     function paintAmt() {
       const cur = mainCur(), v = U.unmask(amt.value), r = Store.rate(cur);
@@ -163,11 +173,12 @@ function txForm(opt = {}) {
       const tc = sideCur(), diff = kind === 'transfer' && tc !== cur; q('#f_toamtbox').hidden = !diff;
       paintFee(cur);
       if (diff) { q('#f_tounit').textContent = unitOf(tc); toAmt.inputMode = modeOf(tc); toAmt.placeholder = near(v, cur, tc) ? $t`약 ${U.comma(near(v, cur, tc), CURRENCIES[tc].digits)}` : '0'; q('#f_toamtl').textContent = way.dir === 'in' ? $t('통장에서 나간 금액') : $t('받는 금액'); }
+      paintWay();
     }
     function paint() {
       recDay(box, date.value || U.today()); q('#f_kind').innerHTML = recSeg(list(), way.k);
       const w = kind === 'transfer' ? word() : way; amt.placeholder = w.amt || way.amt; amt.setAttribute('aria-label', amt.placeholder); memo.placeholder = way.ph || (kind === 'transfer' && w.ph) || $t('적지 않아도 돼요');
-      q('#f_tobox').hidden = !other(); q('#f_tol').textContent = way.other || ''; q('#f_memobox').classList.toggle('first', !other());
+      q('#f_tobox').hidden = !other(); q('#f_tol').textContent = way.other || ''; q('#f_acctl').textContent = way.me; q('#f_memobox').classList.toggle('first', !other());
       if (q('#f_asset_box')) q('#f_asset_box').hidden = kind === 'transfer' || !!way.via || !!way.cat || (kind === 'income' && back);
       paintCats(); paintAmt(); paintFreq();
     }
@@ -178,7 +189,7 @@ function txForm(opt = {}) {
       if (way.back && !w.back) back = false; way = w; kind = w.kind; if (w.back) back = take = true;
       fillTo(t ? (keep === home ? lastOther() : keep) : same && keep !== home ? keep : lastOther()); if (!same) { all = false; sums = []; if (!t) picked = false; } return true;
     }
-    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; if (!t && !chosen) { home = lastAcct(b.dataset.k); fillAcct(); } if (!turn(b.dataset.k)) return; paint(); if (!t && memo.value.trim() && kind !== 'transfer' && !back && !way.cat) byName(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
+    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; if (!t && !chosen) { home = lastAcct(b.dataset.k); fillAcct(); } if (!turn(b.dataset.k)) return; paint(); if (!t && memo.value.trim() && kind !== 'transfer' && !back && !way.cat) byName(); if (!t && !U.unmask(amt.value)) typeNow(amt); };
     q('#f_quick').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { auto = false; amt.value = U.comma(U.unmask(amt.value) + +b.dataset.v); paintAmt(); return; } const s = e.target.closest('[data-s]'); if (s) { auto = true; amt.value = U.maskNumber(s.dataset.s, true); paintAmt(); } };
     q('#f_quick').onmousedown = e => e.preventDefault();
     q('#f_cats').onclick = e => {
@@ -210,7 +221,8 @@ function txForm(opt = {}) {
       S = Store.get(); if (App.tab === 'cal' && !App.pages.length) App.sel = p.date; load(); savedAt = performance.now();
       amt.value = memo.value = toAmt.value = fee.value = chip = backTx = ''; cat = backMonth = backCat = null; sums = []; picked = all = back = auto = guessed = false; take = true;
       paint(); if (q('#f_asset')) q('#f_asset').value = opt.asset || '';
-      amt.focus(); (box.closest('.sp') || box).scrollTop = 0;
+      if (/^INPUT$/.test((document.activeElement || {}).tagName)) amt.focus(); else typeNow(amt);       // 자판이 떠 있던 때만 이어서 칠 수 있게 둔다
+      (box.closest('.sp') || box).scrollTop = 0;
       const what = p.memo || (p.categoryId ? catName(Store.category(p.categoryId)) : word().t || word().n);
       Store.flush().then(() => { render(); toast($t`${what} ${hidden() ? '•••••' : p.currency === 'KRW' ? U.won(p.amount) : U.fx(p.amount, p.currency)} 저장했어요`); }, () => { closeSheets(); render(); saveErrorSheet(); });
     }
@@ -241,7 +253,7 @@ function txForm(opt = {}) {
       done();
     }
     if (t) q('[data-x="del"]').onclick = () => deleteTx(t);
-    paint(); if (!t && !opt.amount) amt.focus({ preventScroll: true });
+    paint(); if (!t && !opt.amount) typeNow(amt);
   }, { full: true, still: opt.still });
 }
 function saveTx(t, p) {
@@ -437,7 +449,7 @@ function sellForm(accountId, t, opt = {}) {
   const money = (id, label, hint = '', ph = '0', v = '') => `<div class="field" id="${id}_box"><label for="${id}" id="${id}_l">${label}</label><div class="sfx"><input id="${id}" class="num" inputmode="${modeOf(cur)}" autocomplete="off" placeholder="${ph}" value="${v}"><span class="u">${unitOf(cur)}</span></div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
   const got = dep ? $t('돌려받은 금액') : $t('판 금액');
   // 새로 적을 때: 판 금액, 받은 곳, 이익이나 손실. 고칠 때는 이익이나 손실만 고친다
-  const top = t ? '' : $t`<div class="amt"><div class="in"><input id="s_got" class="num" inputmode="${modeOf(cur)}" autocomplete="off" placeholder="${got}" aria-label="${got}"><span class="u">${unitOf(cur)}</span></div><p class="hint" style="text-align:left;margin-top:10px">${dep ? $t('실제로 받은 금액을 적어 주세요.') : $t('수수료와 세금을 빼고 받은 금액이에요.')}</p></div></div><div class="blk recb"><div id="s_to_box"><label class="lab" for="s_to">받은 곳</label><select id="s_to"><option value="">이 계좌에 남겨 두기</option>${toOptions(to, one ? (to[0] || {}).id : '')}</select></div>
+  const top = t ? '' : $t`<div class="amt"><div class="in"><input id="s_got" class="num" inputmode="${modeOf(cur)}" autocomplete="off" placeholder="${got}" aria-label="${got}"><span class="u">${unitOf(cur)}</span></div><p class="hint" style="text-align:left;margin-top:10px">${dep ? $t('실제로 받은 금액을 적어 주세요.') : $t('수수료와 세금을 빼고 받은 금액이에요.')}</p></div></div><div class="blk recb"><div id="s_to_box"><label class="lab" for="s_to">돈이 들어오는 계좌</label><select id="s_to"><option value="">이 계좌에 남겨 두기</option>${toOptions(to, one ? (to[0] || {}).id : '')}</select></div>
     ${dep ? '' : $t`<div class="set" style="margin-top:14px"><span class="t">전부 팔았어요<small>계좌에 남은 것이 없을 때 켜 주세요</small></span><button class="toggle" id="s_all" role="switch" aria-label="전부 팔았어요"></button></div>`}`;
   const body = $t`${top}<div id="s_winbox"><div class="field" style="margin-top:${t ? 8 : 14}px"><div class="seg soft" role="group" id="s_kind"><button data-k="1">이익</button><button data-k="0">손실</button></div></div>
     ${money('s_amt', '', stock ? $t('증권사 앱의 ‘실현손익¹’ 금액이에요.') : '', '0', t ? U.maskNumber(String(Math.abs(t.amount)), true) : '')}</div>
@@ -476,7 +488,7 @@ function sellForm(accountId, t, opt = {}) {
       saveTx(null, { ...base, kind: 'transfer', amount: g, toAccountId: bank, memo: memo || (whole ? k.sell : '') });
     };
     if (t) q('[data-x="del"]').onclick = () => deleteTx(t);
-    paint(); if (!t) got.focus({ preventScroll: true });
+    paint(); if (!t) typeNow(got);
   });
 }
 
@@ -996,7 +1008,7 @@ function loadSample() {
 PAGES.hello = () => {
   const t = U.today(), own = S.txs.filter(x => !x.feeOf), days = new Set(own.map(x => x.date).filter(d => d <= t)).size, last = own.reduce((m, x) => Math.max(m, x.createdAt || 0), 0), ago = last ? U.ymd(new Date(last)) : '', n = own.filter(x => x.date === t).length, h = Holiday.name(t);
   return $t`<div class="cover"></div><div class="blk panel hi"><div class="between"><h1><small>${t.slice(0, 4)}년${multi() ? $t`, ${esc(bookName())} 장부` : ''}</small>${fullDay(t)}${h ? `<span class="holi">${esc(h)}</span>` : ''}</h1>${ib('page', 'fix', $t('설정'), 'data-v="settings"')}</div>
-      ${facts([[$t('누적 기록'), $t`${U.comma(own.length)}건`], [$t('기록한 날'), $t`${U.comma(days)}일`], [$t('오늘'), n ? $t`${U.comma(n)}건 적음` : ago ? $t`아직 없음, 마지막 기록 ${U.relDays(ago > t ? t : ago)}` : $t('아직 없음')]])}
+      ${facts([[$t('누적 기록'), $t`${U.comma(own.length)}건`], [$t('기록한 날'), $t`${U.comma(days)}일`], [$t('오늘'), n ? $t`${U.comma(n)}건 적음` : ago ? $t`아직 없음, 마지막 기록 ${U.relDays(ago > t ? t : ago)}` : $t('아직 없음')]])}${helloMile()}
       <div class="push"><button class="btn cta wood" data-act="enter">시작하기</button><button class="btn line" style="width:100%;margin-top:10px" data-act="enterAdd">바로 기록</button></div></div>`;
 };
 

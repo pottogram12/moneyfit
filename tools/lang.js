@@ -1,7 +1,7 @@
 /* 언어 표 점검: 코드에서 화면 글을 모두 뽑아 js/lang/*.js에 빠진 것, 남는 것, 값 자리가 틀린 것을 찾는다.
    사용법: npm i acorn acorn-walk 를 해 둔 폴더에서 NODE_PATH=<그 폴더>/node_modules node tools/lang.js [--wrap | --list] */
 const fs = require('fs'), path = require('path'), acorn = require('acorn'), walk = require('acorn-walk'), D = path.join(__dirname, '..'), HAN = /[가-힣]/, mode = process.argv[2] || '';
-const $t = new Function(fs.readFileSync(D + '/js/lang.js', 'utf8') + ';return $t')(), FILES = ['util', 'holiday', 'store', 'gdrive', 'icons', 'charts', 'app', 'dates', 'forms', 'assets', 'ways', 'filein', 'paste'], keys = new Map(), bare = [];
+const $t = new Function(fs.readFileSync(D + '/js/lang.js', 'utf8') + ';return $t')(), FILES = ['util', 'holiday', 'store', 'gdrive', 'icons', 'charts', 'app', 'dates', 'forms', 'assets', 'ways', 'mile', 'filein', 'paste'], keys = new Map(), bare = [];
 const add = (s, at) => $t.cut(s).forEach(([tr, x]) => { if (tr) { const k = $t.keyOf(x)[0]; (keys.get(k) || keys.set(k, []).get(k)).push(at); } });
 for (const f of FILES) {
   let src = fs.readFileSync(`${D}/js/${f}.js`, 'utf8'); const ast = acorn.parse(src, { ecmaVersion: 2022, locations: true }), put = [];

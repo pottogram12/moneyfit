@@ -112,8 +112,8 @@ check('지운 카테고리는 고르지 않음', Quick.guess('스타벅스', 'ex
 
 /* ---------- 자주 적는 이름 ---------- */
 const day = n => U.addDays(T, -n), N = [...[32000, 41000, 28000].map((a, i) => tx('이마트', 'c_food', { amount: a, date: day(i * 7) })), ...[1, 2, 3, 4].map(i => tx('버스', 'c_trans', { amount: 1500, date: day(i) })), tx('한 번', 'c_etc_e'), ...[0, 1, 2].map(i => tx('옛날', 'c_food', { date: day(400 + i) })), ...[0, 1, 2].map(i => tx('월세', 'c_home', { rid: 'q', date: day(i * 30) }))];
-const top = Quick.names(N, 'expense', T); check('자주 적은 이름이 앞, 요즘 한 번 적은 이름이 뒤, 고정 지출은 빼고', top.map(x => x.name), ['버스', '이마트', '한 번']); check('늘 같은 금액이면 금액까지', top.map(x => x.amount), [1500, null, null]);
-const P = [5500, 6500, 5500, 6500, 5500, 7000].map((a, i) => tx('점심', 'c_food', { amount: a, date: day(i) })); check('두 번 이상 같았던 금액을 자주 쓴 순서로', Quick.names(P, 'expense', T)[0].amounts, [5500, 6500]); check('많아도 8개까지', Quick.names(Array.from({ length: 40 }, (_, i) => tx('가게' + i, 'c_food')), 'expense', T).length, 8);
-check('한 달 넘은 한 번짜리는 빼기', Quick.names([tx('옛 가게', 'c_food', { date: day(40) })], 'expense', T), []);
+check('즐겨찾기한 것이 없으면 아무것도 나오지 않음', Quick.names(N, 'expense', T), []); const top = Quick.names(N, 'expense', T, '', 99, ['이마트', '버스', '한 번', '월세', '적은 적 없음']); check('즐겨찾기한 이름만, 즐겨찾기한 순서대로, 고정 지출은 빼고', top.map(x => x.name), ['이마트', '버스', '한 번']); check('늘 같은 금액이면 금액까지', top.map(x => x.amount), [null, 1500, null]);
+const P = [5500, 6500, 5500, 6500, 5500, 7000].map((a, i) => tx('점심', 'c_food', { amount: a, date: day(i) })); check('두 번 이상 같았던 금액을 자주 쓴 순서로', Quick.names(P, 'expense', T, '', 99, ['점심'])[0].amounts, [5500, 6500]); check('비슷한 이름은 많아도 8개까지', Quick.names(Array.from({ length: 40 }, (_, i) => tx('가게' + i, 'c_food')), 'expense', T, '가게').length, 8);
+check('오래된 것도 즐겨찾기하면 나옴', Quick.names([tx('옛 가게', 'c_food', { date: day(400) })], 'expense', T, '', 99, ['옛 가게']).length, 1);
 check('치는 동안 비슷한 이름(오래된 것도)', Quick.names(N, 'expense', T, '옛').map(x => x.name), ['옛날']); check('한 번만 적은 것도 치면 나옴', Quick.names(N, 'expense', T, '한').map(x => x.name), ['한 번']); check('없는 이름', Quick.names(N, 'expense', T, '없음'), []);
 console.log(`${ok}/${ok + bad} 통과`); process.exit(bad ? 1 : 0);

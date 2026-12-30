@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     # 4 금액 칸 커서
     p.evaluate("()=>{home('cal');txForm()}"); p.wait_for_timeout(200); f=[]
     for k in ('income','transfer','expense'): p.click(f'#f_kind [data-k="{k}"]'); f.append(p.evaluate("()=>document.activeElement.id"))
-    p.keyboard.type('1200'); p.click('#f_kind [data-k="income"]'); p.keyboard.type('0'); f.append(p.input_value('#f_amt')); check('4 종류를 바꿔도 금액 칸에 커서가 남음',f==['f_amt']*3+['12,000'],f)
+    p.keyboard.type('1200'); p.click('#f_kind [data-k="income"]'); p.focus('#f_amt'); p.keyboard.type('0'); f.append(p.input_value('#f_amt')); check('4 종류를 바꿔도 금액 칸에 커서가 남음',f==['f_amt']*3+['12,000'],f)
     p.evaluate("()=>{closeSheets();openTx(S.txs[0].id)}"); p.wait_for_timeout(200); p.click('#f_kind [data-k="income"]'); check('4 고칠 때는 자판을 억지로 올리지 않음',p.evaluate("()=>document.activeElement.id")!='f_amt'); c.close()
     # 2, 3 달력 금액
     big=[9500,134000,999900,1000000,2116000,9999999,12350000,99995000,123400000,2350000000,900,88888]

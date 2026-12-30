@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   showKorean: true,       // 금액 한글 읽기
   hideAmounts: false,
   budgetTotal: 0,
+  favs: [],               // 즐겨찾기한 기록 이름 [{k: 종류, n: 메모}]. 고칠 때는 새 배열로 바꾼다
   reminderDays: 14,       // 평가 갱신 알림 기준
   backupDays: 14,         // 백업 알림 기준 (0 = 끔)
   lastBackup: null,       // 마지막으로 백업한 날 (파일이든 구글이든)
@@ -79,6 +80,7 @@ const Store = (() => {
       rateHistory: [],                   // {date, code, rate}
       budgets: {},                       // categoryId -> 월 예산(원)
       recurring: [],                     // 고정 지출·수입 규칙
+      goals: [],                         // 목표 {id, name, amount, src: 'total'|계좌, base, start, due, done}
       settings: { ...DEFAULT_SETTINGS },
       createdAt: U.today(),
     };
@@ -377,12 +379,12 @@ const Store = (() => {
       if (t.kind === 'move' && t.peer) later(t.peer.book, d => { const x = d.txs.find(y => y.id === t.peer.tx); if (x && x.peer) x.peer = { ...x.peer, book: to, name: there.name }; });
       carry.push(t);
     });
-    const rules = db.recurring.filter(r => r.kind !== 'transfer' && r.accountId === id), cut = db.recurring.filter(r => r.kind === 'transfer' && (r.accountId === id || r.toAccountId === id)), used = new Set([...carry, ...rules].map(x => x.categoryId)), cats = db.categories.filter(c => used.has(c.id));
+    const goals = db.goals.filter(g => g.src === id), rules = db.recurring.filter(r => r.kind !== 'transfer' && r.accountId === id), cut = db.recurring.filter(r => r.kind === 'transfer' && (r.accountId === id || r.toAccountId === id)), used = new Set([...carry, ...rules].map(x => x.categoryId)), cats = db.categories.filter(c => used.has(c.id));
     const acc = { ...a }, hist = db.rateHistory.filter(h => h.code === a.currency), now = db.rates[a.currency]; if (acc.term) acc.term = { ...acc.term, to: null, auto: false }; if (acc.bond) acc.bond = { ...acc.bond, to: null, auto: false }; if (acc.est) acc.est = { ...acc.est, loans: [] };
     later(to, d => {
       cats.forEach(c => { if (!d.categories.some(x => x.id === c.id)) d.categories.push({ ...c }); });
       if (a.currency !== 'KRW' && !d.rates[a.currency]) { if (now) d.rates[a.currency] = now; hist.forEach(h => d.rateHistory.push({ ...h })); }
-      d.accounts.push({ ...acc, order: d.accounts.length }); rules.forEach(r => d.recurring.push({ ...r })); carry.forEach(t => d.txs.push({ ...t }));
+      d.accounts.push({ ...acc, order: d.accounts.length }); rules.forEach(r => d.recurring.push({ ...r })); goals.forEach(g => (d.goals = d.goals || []).push({ ...g })); carry.forEach(t => d.txs.push({ ...t }));
       back.forEach(t => {
         const i = d.txs.findIndex(x => x.id === t.peer.tx); if (i < 0) { d.txs.push({ ...t }); return; }
         const p = d.txs[i], [o, n] = t.amount < 0 ? [t, p] : [p, t], same = o.currency === n.currency;
@@ -392,6 +394,7 @@ const Store = (() => {
     db.accounts.forEach(x => { ['term', 'bond'].forEach(k => { if (x[k] && x[k].to === id) { x[k] = { ...x[k], to: null, auto: false }; touched.add(x.id); } }); if (x.est && x.est.loans.includes(id)) { x.est = { ...x.est, loans: x.est.loans.filter(y => y !== id) }; touched.add(x.id); } });
     db.txs = db.txs.filter(t => !gone.has(t.id)); gone.forEach(x => removed.add(x)); removed.add(id); db.accounts = db.accounts.filter(x => x.id !== id);
     if (rules.length || cut.length) { db.recurring = db.recurring.filter(r => !rules.includes(r) && !cut.includes(r)); metaDirty = true; }
+    if (goals.length) { db.goals = db.goals.filter(g => g.src !== id); metaDirty = true; }
     put(true); return { count: gone.size, cut: cut.length };
   }
 
@@ -462,6 +465,7 @@ const Store = (() => {
     db.accounts = db.accounts.filter(a => a.id !== id);
     let off = false;                       // 이 계좌를 쓰던 고정 지출·수입은 멈춘다
     db.recurring.forEach(r => { if (r.on && (r.accountId === id || r.toAccountId === id)) { r.on = false; off = true; } });
+    if (db.goals.some(g => g.src === id)) { db.goals = db.goals.filter(g => g.src !== id); off = true; }      // 이 계좌에 모으던 목표도 함께 지운다
     if (off) metaDirty = true;
     put();
   }
@@ -638,6 +642,33 @@ const Store = (() => {
     }
     return { total, byType, byAcc, state: st };
   }
+
+  // 총자산이 바뀐 날마다 [{date, total, opened}]. 처음부터 한 번만 훑어서 전체 기간 그래프와 '처음 넘은 날'을 구한다
+  // opened: 그날 계좌를 등록하거나 원래 있던 돈을 처음 적어서 늘어난 금액 (번 돈이 아니다)
+  let _track = null, _trackKey = '';
+  function track() {
+    const now = U.today(), key = `${_stamp}|${now}`; if (_track && _trackKey === key) return _track;
+    const st = {}, krw = {}, by = {}, on = db.accounts.filter(a => a.include !== false), out = [], fx = {}, days = new Set([now]);
+    const add = (d, k, v) => { if (d > now) return; const b = by[d] || (by[d] = { open: [], tx: [], fx: false }); if (k === 'fx') b.fx = true; else b[k].push(v); days.add(d); };
+    db.accounts.forEach(a => { st[a.id] = { bal: 0, basis: 0, sold: 0, acc: a }; krw[a.id] = 0; add(startOf(a), 'open', a); });
+    sorted().forEach(t => add(t.date, 'tx', t)); const used = new Set(on.map(a => a.currency)); db.rateHistory.forEach(h => { if (used.has(h.code)) add(h.date, 'fx'); });
+    let total = 0; const val = (a, d) => st[a.id].bal * (fx[a.currency] === undefined ? (fx[a.currency] = rateAt(a.currency, d) || 0) : fx[a.currency]);
+    [...days].sort().forEach(d => {
+      const b = by[d], hit = new Set(); let opened = 0;
+      if (b) {
+        if (b.fx) { Object.keys(fx).forEach(k => delete fx[k]); on.forEach(a => hit.add(a.id)); }
+        b.open.forEach(a => { Object.assign(st[a.id], openingState(a)); hit.add(a.id); if (a.include !== false) opened += val(a, d); });
+        b.tx.forEach(t => { const x = apply(st, t); hit.add(t.accountId); if (t.toAccountId) hit.add(t.toAccountId); if (x && x.first && st[t.accountId].acc.include !== false) opened += (t.amount - x.before) * (rateAt(st[t.accountId].acc.currency, d) || 0); });
+      }
+      on.forEach(a => { if (hit.has(a.id)) { const v = val(a, d); total += v - krw[a.id]; krw[a.id] = v; } });
+      out.push({ date: d, total, opened });
+    });
+    _track = out.filter(x => x.date); _trackKey = key; return _track;       // 날짜를 모르는 계좌('')는 처음부터 있던 것으로 본다
+  }
+
+  /* ===== 목표 ===== */
+  function saveGoal(g) { const old = g.id && db.goals.find(x => x.id === g.id); if (old) Object.assign(old, g); else db.goals.push({ ...g, id: U.uid('g') }); save(); }
+  function removeGoal(id) { db.goals = db.goals.filter(g => g.id !== id); save(); }
 
   /* ===== 조회 헬퍼 ===== */
   const category = id => db.categories.find(c => c.id === id);
@@ -841,7 +872,7 @@ const Store = (() => {
     addTx, updateTx, removeTx, tx, feeOf, setFee, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming,
     addStock, shortOf, assetFlow, balanceAfter, worth,
-    balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,
+    balances, balancesAt, balanceBefore, planned, totalKRWAt, track, startOf, saveGoal, removeGoal, txsIn, flow, breakdown, valuationGain, sales, fxGain,
     exportJSON, exportAll, parseBackup, importBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, clearBook, blank,
     canBooks: () => backend === 'idb', book: () => book, bookList, bookOf, others: () => others, refreshOthers, openBook, createBook, renameBook, removeBook, withBook, tend, sendTo, updateMove, twinOf, moveAccount,
   };

@@ -8,23 +8,25 @@ const Quick = (() => {
   /* ---------- 자주 적는 이름 ----------
      두 번 이상 적은 이름이 앞에, 요즘 한 번 적은 이름이 뒤에 온다. 요즘 자주 적은 것일수록 앞이다.
      amount: 늘 같은 금액이면 그 금액, amounts: 두 번 이상 같았던 금액들(자주 쓴 순서) */
-  function names(txs, kind, today, find = '', max = 8) {
-    const key = norm(find), since = U.addDays(today, key ? -1100 : -150), fresh = U.addDays(today, -31), m = new Map();
+  // find: 메모를 치는 동안 비슷한 이름, only: 즐겨찾기한 이름들(그 순서대로). 자주 적었다고 저절로 보여주지는 않는다
+  function names(txs, kind, today, find = '', max = 8, only = []) {
+    const key = norm(find), since = U.addDays(today, -1100), m = new Map(), favs = only.map(norm); if (!key && !favs.length) return [];
     for (const t of txs) {
-      if (t.kind !== kind || t.rid || t.sid || t.feeOf || t.date < since || (!t.memo && (key || kind === 'transfer'))) continue;
-      const k = norm(t.memo) || `:${t.categoryId}|${t.amount}`; if (key && !k.includes(key)) continue;
+      if (t.kind !== kind || t.rid || t.sid || t.feeOf || t.date < since || !t.memo) continue;
+      const k = norm(t.memo); if (key ? !k.includes(key) : !favs.includes(k)) continue;
       const e = m.get(k) || m.set(k, { list: [], score: 0 }).get(k);
       e.list.push(t); e.score += .5 ** (Math.max(0, U.daysBetween(t.date, today)) / 30);
     }
     const out = [];
     m.forEach((e, k) => {
-      const n = e.list.length; if (k[0] === ':' ? n < 3 : key ? k === key && n < 2 : n < 2 && e.list[0].date < fresh) return;
+      const n = e.list.length; if (key && k === key && n < 2) return;
       e.list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
-      const t = e.list[0], last = e.list.slice(0, 5), same = last.length >= 3 && last.every(x => x.amount === t.amount && x.currency === t.currency), by = {};
+      const t = e.list[0], last = e.list.slice(0, 5), same = last.length >= (key ? 3 : 2) && last.every(x => x.amount === t.amount && x.currency === t.currency), by = {};
       e.list.slice(0, 40).forEach(x => { if (x.currency === t.currency) by[x.amount] = (by[x.amount] || 0) + 1; });
-      out.push({ name: t.memo || '', categoryId: t.categoryId, accountId: t.accountId, toAccountId: t.toAccountId || null, currency: t.currency, amount: same ? t.amount : null,
+      out.push({ k, name: t.memo, categoryId: t.categoryId, accountId: t.accountId, toAccountId: t.toAccountId || null, currency: t.currency, amount: same ? t.amount : null,
         amounts: Object.keys(by).filter(x => by[x] > 1).sort((a, b) => by[b] - by[a] || a - b).slice(0, 4).map(Number), rank: key && k.startsWith(key) ? 2 : n > 1 ? 1 : 0, score: e.score });
     });
+    if (!key) return out.sort((a, b) => favs.indexOf(a.k) - favs.indexOf(b.k));
     return out.sort((a, b) => b.rank - a.rank || b.score - a.score).slice(0, max);
   }
 

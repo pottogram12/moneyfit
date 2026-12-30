@@ -35,6 +35,6 @@ if __name__=='__main__':
         for k,(name,h,c,deep) in src.items():
             p=palette(h,c,deep); 
             if k in bars: p['top']=bars[k]['bar']
-            pic=f"--pic:url(../img/h-{pic_of(k)}.webp);--cover:url(../img/t-{pic_of(k)}.webp);--size:cover;--pos:50% 50%;--csize:cover" if group=='사진' else '--pic:none;--cover:none;--size:auto;--pos:0 0;--csize:auto'
+            pic=f"--pic:url(../img/h-{pic_of(k)}.webp);--cover:url(../img/t-{pic_of(k)}.webp);--size:cover;--pos:50% 50%;--csize:cover"+(';--cpos:50% 0' if k=='p-xmas' else '') if group=='사진' else '--pic:none;--cover:none;--size:auto;--pos:0 0;--csize:auto'
             out.append(f'[data-wood="{k}"]{{'+';'.join(f'--{a}:{b}' for a,b in p.items())+f';--red:#A8201A;--hol:#8A1410;--btn:none;{pic}}}'); js.append([k,name,p['top'],group])
     open(f'{D}/css/themes.css','w').write('\n'.join(out)+'\n'); print(json.dumps(js,ensure_ascii=False))
