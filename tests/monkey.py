@@ -10,7 +10,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start(); URL = f'http://localhost:{srv.server_port}/index.html'; bad = []; total = 0; seen = {}
 STEP = r"""([r1,r2,r3,near])=>{
   const top=[...document.querySelectorAll('.sheet')].pop(), root=top||document.querySelector('#app')||document.body;
-  let xs=[...root.querySelectorAll('button,summary,input:not([type=file]),select')].filter(e=>e.offsetParent&&!e.disabled&&!/구글|기기|모두 지우|전부 지우|처음으로|파일/.test(e.textContent+(e.getAttribute('aria-label')||''))&&!/gsave|gload|gforget|backup|restore/.test(e.dataset.act||''));
+  let xs=[...root.querySelectorAll('button,summary,input:not([type=file]),select')].filter(e=>e.offsetParent&&!e.disabled&&!/구글|기기|모두 지우|전부 지우|처음으로|파일/.test(e.textContent+(e.getAttribute('aria-label')||''))&&!/gsave|gload|gforget|backup|restore|^lang$/.test(e.dataset.act||'')&&e.id!=='langs');
   if(near){const ys=xs.filter(e=>/acct|stock|group|buy|lot|price|div|split|hold|cash|est|bond|asset|value|sell/.test(e.dataset.act||'')||e.closest('.sheet'));if(ys.length)xs=ys}
   if(!xs.length){return ['none','']}
   const e=xs[Math.floor(r1*xs.length)],name=(e.dataset.act||e.dataset.x||e.id||e.textContent.trim().slice(0,12)||e.tagName);

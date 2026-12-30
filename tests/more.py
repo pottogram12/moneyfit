@@ -131,6 +131,10 @@ with sync_playwright() as pw:
     p.evaluate("()=>home('list')"); r=p.inner_text('.list'); check('내가 적은 메모는 번역하지 않음','식비' in r and '-₩1,200' in r,r); c.close()
     c,p=lctx('en-US'); p.evaluate("async()=>{localStorage.clear();const a=Store.addAccount({name:'통장',opening:1000});await Store.flush()}"); p.reload(); p.wait_for_timeout(900); check('예전부터 쓰던 사람은 한국어 그대로',p.evaluate("()=>[document.documentElement.lang,S.accounts.length]")==['ko',1]); c.close()
 
+    # ---- 인터넷 없이 쓸 파일이 빠지지 않았는지
+    import re as _re; sw=open(os.path.join(D,'sw.js'),encoding='utf8').read(); c=br.new_context(); p=c.new_page(); A=p.evaluate("s=>new Function(s.slice(s.indexOf('const ASSETS'),s.indexOf('const pics'))+';return [ASSETS,PHOTOS].flat()')()",sw); c.close()
+    need=['./'+x for x in _re.findall(r'(?:src|href)="((?:js|css|icons|manifest)[^"]+)"',open(os.path.join(D,'index.html'),encoding='utf8').read())]+['./js/lang/'+f for f in os.listdir(os.path.join(D,'js/lang'))]+['./img/'+f for f in os.listdir(os.path.join(D,'img')) if f[:2] in ('t-','h-')]; r=[x for x in need if x not in A]+[x for x in A if x!='./' and not os.path.exists(os.path.join(D,x))]; check('인터넷 없이 쓸 파일이 모두 목록에 있음',len(need)>=50 and r==[],(len(need),r))
+
     # ---- 설치한 앱: 테마 사진을 받아 두고 인터넷 없이도
     c=br.new_context(viewport={'width':360,'height':780},timezone_id='Asia/Seoul',locale='ko-KR'); p=c.new_page(); p.on('pageerror',lambda e:errs.append(str(e)[:300])); p.goto(URL); p.wait_for_timeout(1500); p.reload(); p.wait_for_timeout(6500); r=p.evaluate("async()=>{const k=await caches.keys();return [k.sort(),(await (await caches.open('moneyfit-pics-1')).keys()).length]}"); check('사진은 따로 모아 둠',len(r[0])==2 and r[1]==30,r)
     c.set_offline(True); p.reload(); p.wait_for_timeout(600); r=p.evaluate("async()=>(await Promise.all(['t-moon','h-moon','t-xmas'].map(n=>fetch('img/'+n+'.webp').then(r=>r.ok,()=>false))))"); check('인터넷이 없어도 테마 사진이 나옴',r==[True]*3,r); c.close(); br.close()

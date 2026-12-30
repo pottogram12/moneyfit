@@ -27,7 +27,7 @@ function runUser(idx){
  const p=P[idx%10],R=rng(1000+idx*7919); const ri=(a,b)=>a+Math.floor(R()*(b-a+1)), pick=a=>a[ri(0,a.length-1)];
  let nowMs=toMs(START)-9*36e5+8*36e5; const mem={};
  class FD extends Date{constructor(...a){a.length?super(...a):super(nowMs)}static now(){return nowMs}}
- const el={dataset:{},style:{},addEventListener(){},classList:{toggle(){},add(){},remove(){}}};
+ const el={setAttribute(){},dataset:{},style:{},addEventListener(){},classList:{toggle(){},add(){},remove(){}}};
  const ctx={localStorage:{getItem:k=>k in mem?mem[k]:null,setItem:(k,v)=>{mem[k]=v}},alert(){},setTimeout(){return 0},clearTimeout(){},console,Intl,document:{addEventListener(){},querySelector:()=>el,querySelectorAll:()=>[],documentElement:el,body:el},window:{addEventListener(){}},navigator:{},history:{pushState(){}},location:{href:''},fetch:()=>Promise.reject(),setInterval(){},Blob,TextEncoder,URL};
  vm.createContext(ctx); vm.runInContext('0',ctx); ctx.Date=FD; script.runInContext(ctx);
  let {U,Store,App,PAGES,TABS,buildExportRows,periodRange,autoMature,setS}=ctx.X;
