@@ -18,7 +18,7 @@ STEP = r"""([r1,r2,r3,near])=>{
   else if(e.tagName==='INPUT'){const n=['0','1','3','10','2.5','1200','71200','5000000','-5','abc','','999999999999'];if(e.type==='date'){const d=U.addDays(U.today(),Math.floor((r2-.85)*400));e.value=r3<.05?'':d}else if(e.type==='month')e.value='2026-11';else e.value=(e.classList.contains('num')||e.inputMode==='decimal'||e.inputMode==='numeric')?n[Math.floor(r2*n.length)]:['가나','다라 <b>','긴 이름을 적어 봅니다 아주 길게','a&"\'','0'][Math.floor(r2*5)];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}
   else e.click();
   return [e.tagName,name]}"""
-CHECK = r"""()=>{const t=document.body.innerText,o=[];const m=t.match(/.{0,20}(undefined|NaN|\[object|Infinity).{0,20}/);if(m)o.push('글자 '+m[0]);
+CHECK = r"""()=>{if(S!==Store.get())return null;const t=document.body.innerText,o=[];const m=t.match(/.{0,20}(undefined|NaN|\[object|Infinity).{0,20}/);if(m)o.push('글자 '+m[0]);
   const a=Store.balances();for(const x of S.accounts){const b=a[x.id];if(!isFinite(b.bal)||!isFinite(b.gain))o.push('잔액 '+x.name);for(const k in b.h||{}){const h=b.h[k];if(h.qty<0||h.cost<-0.01||!isFinite(h.val))o.push('종목 '+x.name+' '+JSON.stringify(h))}}
   const f=Store.balancesAt(U.today());for(const x of S.accounts)if(Math.abs(f[x.id].bal-a[x.id].bal)>.005)o.push('다시 계산 '+x.name);
   const to=U.today(),from=U.addDays(to,-60),w=Store.breakdown(from,to),fl=Store.flow(from,to,{refund:true}),d=Store.totalKRWAt(to).total-Store.totalKRWAt(U.addDays(from,-1)).total;
@@ -34,7 +34,13 @@ with sync_playwright() as p:
             except Exception as e: errs.append('멈춤 ' + str(e)[:160]); r = ['?', '?']
             trail.append(r[1]); seen[r[1]] = seen.get(r[1], 0) + 1; total += 1
             if k % 4 == 0: pg.wait_for_timeout(15)
-            try: o = pg.evaluate(CHECK)
+            # 장부를 바꾸는 몇 천분의 1초 동안은 화면이 아직 앞 장부를 들고 있다. 1초 안에 맞춰지지 않으면 문제로 본다
+            try:
+                for w in range(50):
+                    o = pg.evaluate(CHECK)
+                    if o is not None: break
+                    pg.wait_for_timeout(20)
+                else: o = ['화면과 저장소의 장부가 다름']
             except Exception as e: o = ['확인 중 ' + str(e)[:200]]
             if o or errs: bad.append((seed, k, trail[-6:], o + errs)); print('FAIL', *bad[-1], flush=True); break
         else:
