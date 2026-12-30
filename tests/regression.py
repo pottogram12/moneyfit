@@ -183,16 +183,16 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ 옛 버전에서 올리기 (서비스 워커 포함)
     for old in OLDS:
-        name = '2.4.3' if old.endswith('243') else '2.4.2' if old.endswith('242') else '2.3.3' if old.endswith('233') else '2.3.2' if old.endswith('232') else '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
+        name = '2.4.4' if old.endswith('244') else '2.4.3' if old.endswith('243') else '2.4.2' if old.endswith('242') else '2.3.3' if old.endswith('233') else '2.3.2' if old.endswith('232') else '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
         root['dir'] = old; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR'); c.on('weberror', lambda e: errs.append(str(e.error))); pg = c.new_page(); go(pg); pg.wait_for_timeout(1500); go(pg)
         setup(pg, "const a=Store.addAccount({name:'카카오뱅크',opening:31800}),z=Store.addAccount({name:'달러',type:'invest',currency:'USD',opening:100});Store.setRate('USD',1400);for(let i=0;i<300;i++)Store.addTx({accountId:a.id,amount:100+i,date:U.addDays(U.today(),-i%90),memo:'메모'+i,categoryId:'c_food'});S.settings.theme='mint';S.settings.budgetTotal=500000")
         snap = "()=>{const d=Store.get();return JSON.stringify([d.accounts,d.txs,d.categories,d.budgets,d.rates,d.rateHistory,d.settings.budgetTotal,d.settings.weekStart,Object.values(Store.balances()).map(x=>[x.bal,x.basis])])}"
         before = pg.evaluate(snap); root['dir'] = NEW; ver = lambda: pg.evaluate("()=>typeof APP_VERSION==='undefined'?'1.0':APP_VERSION"); steps = []
         for _ in range(4):
             go(pg); pg.wait_for_timeout(3000); steps.append(ver())
-            if steps[-1] == '2.4.4': break
-        check(f'{name} → 2.4.4 기록이 그대로', steps[-1] == '2.4.4' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.4.4 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.4.4 새 기록 저장', count(pg) == 301)
-        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.4.4 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
+            if steps[-1] == '2.4.5': break
+        check(f'{name} → 2.4.5 기록이 그대로', steps[-1] == '2.4.5' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.4.5 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.4.5 새 기록 저장', count(pg) == 301)
+        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.4.5 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
     errs = [e for e in errs if e != 'full']      # 'full'은 QA-1b에서 일부러 낸 오류
     check('화면 오류 없음', not errs, errs[:3]); b.close()
 bad = [n for n, ok in R if not ok]; print(f'\n{len(R)-len(bad)}/{len(R)} 통과'); sys.exit(1 if bad else 0)

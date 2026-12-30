@@ -16,8 +16,10 @@ def ok(L,C,h):      # OKLCH → #rrggbb. 화면이 못 내는 색이면 선명�
 # 이름, 색상, 선명도(자작나무가 1), 짙은 제목 줄인지
 SOLID={'c-mist':('안개',250,.12,0),'c-sky':('하늘색',240,1.0,0),'c-mint':('민트',178,.95,0),'c-grass':('풀색',135,1.0,0),'c-butter':('버터',98,1.15,0),'c-peach':('살구',52,1.0,0),'c-rose':('장미',5,.95,0),'c-lilac':('라일락',305,1.0,0),
        'c-navy':('남색',262,1.15,1),'c-pine':('소나무',160,.9,1),'c-plum':('자두',335,.95,1),'c-ink':('먹',260,.12,1)}
-PHOTO={'p-xmas':('크리스마스',155,.95,1),'p-dusk':('분홍 구름',355,1.0,0),'p-sunset':('노을',60,1.0,0),'p-sky':('하늘',245,1.05,0),'p-sea':('바다',300,.4,0),'p-river':('강물',242,.9,1),'p-pond':('연못',205,.7,1),'p-bamboo':('대숲',148,.9,1),
+PHOTO={'p-xmas':('크리스마스',155,.95,1),'p-dawn':('겨울 새벽',272,.75,1),'p-jeju':('제주 바다',228,.9,1),'p-rock':('주상절리',225,.3,1),'p-reed':('억새',88,.8,0),'p-mount':('산방산',145,.55,1),'p-han':('한강',250,.95,0),'p-dusk':('분홍 구름',355,1.0,0),'p-sunset':('노을',60,1.0,0),'p-sky':('하늘',245,1.05,0),'p-sea':('바다',300,.4,0),'p-river':('강물',242,.9,1),'p-pond':('연못',205,.7,1),'p-bamboo':('대숲',148,.9,1),
        'p-bird':('참새',125,1.05,0),'p-walk':('산책길',112,.6,1),'p-eave':('처마',172,.9,1),'p-hanok':('한옥 밤',58,.9,1),'p-moon':('달밤',250,.6,1),'p-star':('별밤',283,1.0,1),'p-snow':('눈',210,.45,1)}
+PIC={'p-xmas':'tree'}      # 사진을 바꾸면 파일 이름도 바꾼다. 같은 이름이면 휴대폰에 저장된 옛 사진이 그대로 나온다
+pic_of=lambda k:PIC.get(k,k[2:])
 def palette(h,c,deep):
     v=lambda L,C:ok(L,C*c,h); lo=lambda L,C:ok(L,C*min(c,1),h)
     p={'m0':v(.932,.036),'m1':v(.838,.074),'m2':v(.66,.098),'tint':v(.955,.021),'r1':v(.963,.02),'r2':v(.915,.045),'r3':v(.86,.068),'r4':v(.8,.088),'d1':v(.56,.105),'d2':v(.695,.098),'d3':v(.812,.078),'d4':v(.9,.048),
@@ -33,6 +35,6 @@ if __name__=='__main__':
         for k,(name,h,c,deep) in src.items():
             p=palette(h,c,deep); 
             if k in bars: p['top']=bars[k]['bar']
-            pic=f"--pic:url(../img/h-{k[2:]}.webp);--cover:url(../img/t-{k[2:]}.webp);--size:cover;--pos:50% 50%;--csize:cover" if group=='사진' else '--pic:none;--cover:none;--size:auto;--pos:0 0;--csize:auto'
+            pic=f"--pic:url(../img/h-{pic_of(k)}.webp);--cover:url(../img/t-{pic_of(k)}.webp);--size:cover;--pos:50% 50%;--csize:cover" if group=='사진' else '--pic:none;--cover:none;--size:auto;--pos:0 0;--csize:auto'
             out.append(f'[data-wood="{k}"]{{'+';'.join(f'--{a}:{b}' for a,b in p.items())+f';--red:#A8201A;--hol:#8A1410;--btn:none;{pic}}}'); js.append([k,name,p['top'],group])
     open(f'{D}/css/themes.css','w').write('\n'.join(out)+'\n'); print(json.dumps(js,ensure_ascii=False))
