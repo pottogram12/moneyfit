@@ -109,8 +109,8 @@ with sync_playwright() as p:
     for ans in 'yn':
         tab(pg, 'assets'); pg.click('[data-act="valuate"]'); pg.fill('#v_amt', '5000000'); sheet(pg, '[data-x="save"]'); sheet(pg, f'[data-x="{ans}"]'); pg.wait_for_timeout(200); out.append(pg.evaluate("()=>{const g=Store.balances()[S.accounts[1].id].gain;Store.removeTx(S.txs[S.txs.length-1].id);return g}"))
     check('1-1 넣은 돈이 있는 계좌는 원래 있던 돈인지 한 번 물어봄', out == [0, 4800000], out); c.close()
-    c, pg = ctx('2027-02-10T12:00:00+09:00'); setup(pg, AC + ";Store.addTx({date:'2027-01-20',accountId:a.id,amount:60000,categoryId:'c_trans'})"); fill(pg, 20000); sheet(pg, '[data-k="income"]'); sheet(pg, '[data-c="__back"]'); m = pg.input_value('#f_bm'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(300)
-    r = pg.evaluate("()=>[Store.flow('2027-01-01','2027-01-31').expense,Store.flow('2027-02-01','2027-02-28').income,Object.values(Store.balances())[0].bal]"); check('1-2 환급은 쓴 달의 지출에서 빠짐', m == '2027-01' and r == [40000, 0, 960000], r)
+    c, pg = ctx('2027-02-10T12:00:00+09:00'); setup(pg, AC + ";Store.addTx({date:'2027-01-20',accountId:a.id,amount:60000,categoryId:'c_trans'})"); fill(pg, 20000); sheet(pg, '[data-k="income"]'); sheet(pg, '[data-c="__back"]'); m0 = pg.input_value('#f_bm'); pg.select_option('#f_bx', index=1); m = pg.input_value('#f_bm'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(300)
+    r = pg.evaluate("()=>[Store.flow('2027-01-01','2027-01-31').expense,Store.flow('2027-02-01','2027-02-28').income,Object.values(Store.balances())[0].bal]"); check('1-2 환급은 쓴 달의 지출에서 빠짐', m0 == '2027-02' and m == '2027-01' and r == [40000, 0, 960000], r)
     pg.click('.tx'); check('1-2 환급 기록을 다시 열어도 그대로', pg.input_value('#f_bm') == '2027-01' and pg.input_value('#f_bc') == 'c_trans'); sheet(pg, '[data-k="expense"]'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(200); r = pg.evaluate("()=>{const t=Store.get().txs[1];return [t.kind,t.refMonth,t.categoryId!=='i_refund'&&Store.category(t.categoryId).type]}"); check('1-2 환급을 지출로 바꾸면 흔적이 남지 않음', r == ['expense', None, 'expense'], r)
     setup(pg, "Store.addTx({date:'2027-02-05',kind:'income',accountId:S.accounts[0].id,amount:7000,categoryId:'i_refund'})"); tab(pg, 'stats'); pg.click('[data-v="refunds"]'); pg.click('[data-act="refundsYes"]'); r = pg.evaluate("()=>{const t=Store.get().txs[2];return [t.kind,t.refMonth]}"); check('1-2 옛 환급 기록 옮기기', r == ['refund', '2027-01'], r); c.close()
     c, pg = ctx('2027-01-10T12:00:00+09:00'); setup(pg, AC); page(pg, 'rules'); pg.click('[data-act="ruleNew"]'); pg.fill('#q_name', '월세'); pg.fill('#q_amt', '500000'); pg.select_option('#q_day', '31'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(200); n0 = count(pg)
@@ -183,16 +183,16 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ 옛 버전에서 올리기 (서비스 워커 포함)
     for old in OLDS:
-        name = '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
+        name = '2.3.2' if old.endswith('232') else '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
         root['dir'] = old; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR'); c.on('weberror', lambda e: errs.append(str(e.error))); pg = c.new_page(); go(pg); pg.wait_for_timeout(1500); go(pg)
         setup(pg, "const a=Store.addAccount({name:'카카오뱅크',opening:31800}),z=Store.addAccount({name:'달러',type:'invest',currency:'USD',opening:100});Store.setRate('USD',1400);for(let i=0;i<300;i++)Store.addTx({accountId:a.id,amount:100+i,date:U.addDays(U.today(),-i%90),memo:'메모'+i,categoryId:'c_food'});S.settings.theme='mint';S.settings.budgetTotal=500000")
         snap = "()=>{const d=Store.get();return JSON.stringify([d.accounts,d.txs,d.categories,d.budgets,d.rates,d.rateHistory,d.settings.budgetTotal,d.settings.weekStart,Object.values(Store.balances()).map(x=>[x.bal,x.basis])])}"
         before = pg.evaluate(snap); root['dir'] = NEW; ver = lambda: pg.evaluate("()=>typeof APP_VERSION==='undefined'?'1.0':APP_VERSION"); steps = []
         for _ in range(4):
             go(pg); pg.wait_for_timeout(3000); steps.append(ver())
-            if steps[-1] == '2.3.2': break
-        check(f'{name} → 2.3.2 기록이 그대로', steps[-1] == '2.3.2' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.3.2 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.3.2 새 기록 저장', count(pg) == 301)
-        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.3.2 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
+            if steps[-1] == '2.3.3': break
+        check(f'{name} → 2.3.3 기록이 그대로', steps[-1] == '2.3.3' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.3.3 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.3.3 새 기록 저장', count(pg) == 301)
+        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.3.3 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
     errs = [e for e in errs if e != 'full']      # 'full'은 QA-1b에서 일부러 낸 오류
     check('화면 오류 없음', not errs, errs[:3]); b.close()
 bad = [n for n, ok in R if not ok]; print(f'\n{len(R)-len(bad)}/{len(R)} 통과'); sys.exit(1 if bad else 0)

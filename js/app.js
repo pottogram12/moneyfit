@@ -1,10 +1,10 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.3.3';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
   sel: U.today(),                 // 달력에서 고른 날
-  filter: 'all', find: '',
+  filter: 'all', find: '', findYear: '', findMax: 200,
   calKind: 'expense',             // 달력에 지출을 보일지 수입을 보일지
   unit: 'month', dcursor: U.today(), metric: 'expense',
   pts: {}, showHidden: false, allCats: false,
@@ -94,7 +94,7 @@ const hidden = () => S.settings.hideAmounts;
 const won = n => (hidden() ? '•••••' : U.won(n));
 const wonS = n => (hidden() ? '•••••' : U.wonS(n));
 const signed = n => (hidden() ? '•••••' : U.signed(n));
-const shortWon = n => (hidden() ? '••' : U.short(n));
+const shortWon = n => { const s = hidden() ? '••' : U.short(n, S.settings.fs === 'xl'); return `<span class="num" style="--n:${U.wide(s).toFixed(2)}">${s}</span>`; };
 
 /* ---------- 기간 ---------- */
 function periodRange(unit, cursor) {
@@ -238,7 +238,7 @@ function tabCal() {
     const v = by[d] ? by[d][key] : 0, h = Holiday.name(d), dow = U.parse(d).getDay(), dd = due[d] && due[d].filter(u => u.r.kind === App.calKind), red = h || dow === 0;
     const dx = dd && dd.length ? U.sum(dd.map(u => ruleKrw(u.r))) : 0;
     const say = [dayLabel(d), h, v ? `${word} ${won(v)}` : '', dx ? `고정 ${word} ${won(dx)} 예정` : ''].filter(Boolean).join(', ');
-    cells += `<button class="day l${!v && (inc || d > today) ? 'n' : heat(v)}${red ? ' h' : ''}${d > today ? ' f' : ''}${dx && !v ? ' due' : ''}${d === sel ? ' sel' : ''}" data-act="day" data-d="${d}" aria-label="${esc(say)}" aria-pressed="${d === sel}"><b>${+d.slice(8)}</b><span class="num">${v ? shortWon(v) : dx ? shortWon(dx) : ''}</span></button>`;
+    cells += `<button class="day l${!v && (inc || d > today) ? 'n' : heat(v)}${red ? ' h' : ''}${d > today ? ' f' : ''}${dx && !v ? ' due' : ''}${d === sel ? ' sel' : ''}" data-act="day" data-d="${d}" aria-label="${esc(say)}" aria-pressed="${d === sel}"><b>${+d.slice(8)}</b>${v ? shortWon(v) : dx ? shortWon(dx) : '<span class="num"></span>'}</button>`;
   }
   const names = Array.from({ length: 7 }, (_, i) => (ws + i) % 7);
   const day = by[sel] ? by[sel][key] : 0, list = Store.txsIn(sel, sel), h = Holiday.name(sel), ddue = due[sel] || [], ends = sel <= today ? [] : S.accounts.filter(a => !a.archived).flatMap(a => { const F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), bal = Store.balances()[a.id].bal; return [a.term && a.term.end === sel && bal > 0 && [a, '만기', '세금을 뺀 이자까지 받을 돈', F(Term.plan(a, bal).total)], a.bond && bal > 0 && a.bond.every && Bond.dates(a.bond, U.addDays(sel, -1), sel).length && [a, '이자', '세금을 뺀 이자', F(Bond.coupon(a.bond, digitsOf(a)).net)], a.bond && bal > 0 && a.bond.end === sel && [a, '만기', '돌려받을 돈', F(a.bond.face)], isEst(a) && estOf(a).end === sel && [a, '계약 끝나는 날', '', '']].filter(Boolean); });
@@ -288,16 +288,30 @@ function tabList() {
       ${seg('filter', [['all', '전체'], ['expense', '지출'], ['income', '수입'], ['transfer', '이체']], App.filter)}</div>
     <div class="blk list">${list.length ? dayGroups(list) : `<p class="empty">${r.label}에 적은 기록이 없어요.</p>`}</div>`;
 }
-PAGES.find = () => `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', '뒤로')}<input id="find" type="search" enterkeyhint="search" placeholder="메모, 카테고리, 계좌, 금액" aria-label="기록 찾기" value="${esc(App.find)}" style="margin-right:12px;min-height:50px"></div></div></div><div class="blk list" id="found">${foundHTML()}</div>`;
+PAGES.find = () => `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', '뒤로')}<input id="find" type="search" enterkeyhint="search" placeholder="메모, 카테고리, 금액, 날짜" aria-label="기록 찾기" value="${esc(App.find)}" style="margin-right:12px;min-height:50px"></div></div></div><div class="blk list" id="found">${foundHTML()}</div>`;
+// '2030년', '6월', '15일', '2030.6', '2030.6.15'처럼 날짜로 적은 낱말
+function dateWord(w) {
+  let m;
+  if ((m = /^((?:19|20)\d{2})년?$/.exec(w))) return d => d.slice(0, 4) === m[1];
+  if ((m = /^(\d{1,2})월$/.exec(w))) return d => +d.slice(5, 7) === +m[1];
+  if ((m = /^(\d{1,2})일$/.exec(w))) return d => +d.slice(8) === +m[1];
+  if ((m = /^((?:19|20)\d{2})[.\-/](\d{1,2})(?:[.\-/](\d{1,2}))?\.?$/.exec(w))) return d => d.slice(0, 4) === m[1] && +d.slice(5, 7) === +m[2] && (!m[3] || +d.slice(8) === +m[3]);
+  if ((m = /^(\d{1,2})[.\-/](\d{1,2})\.?$/.exec(w))) return d => +d.slice(5, 7) === +m[1] && +d.slice(8) === +m[2];
+  return null;
+}
+const FIND_STEP = 200;
 function foundHTML() {
-  const words = App.find.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return '<p class="empty">모든 기록에서 찾아요.<br>예: 택시, 식비, 9500</p>';
-  const list = Store.txsIn('0000-00-00', '9999-12-31').filter(t => {
+  const words = App.find.trim().toLowerCase().replace(/(\d{4}년|\d{1,2}월)(?=\d)/g, '$1 ').split(/\s+/).filter(Boolean).map(w => ({ w, n: w.replace(/[,원]/g, ''), on: dateWord(w) })); if (!words.length) return '<p class="empty">모든 기록에서 찾아요.<br>예: 택시, 9500, 2030년 6월 식비</p>';
+  const found = Store.txsIn('0000-00-00', '9999-12-31').filter(t => {
     const c = Store.category(t.categoryId), hay = [t.memo, c && catName(c), c && c.name, acctName(t.accountId), t.toAccountId && acctName(t.toAccountId), t.kind === 'refund' ? '환급' : t.kind === 'transfer' ? '이체' : t.kind === 'move' ? `이체 장부 ${(t.peer || {}).name || ''}` : t.kind === 'valuation' ? '평가금액 시세' : t.kind === 'sell' ? '주식 채권 부동산 매도 이익 손실' : t.kind === 'buy' ? '주식 매수' : t.kind === 'price' ? '시세 갱신' : '', t.sid ? stockName(Store.account(t.accountId), t.sid) : '', t.asset && Store.account(t.asset) ? acctName(t.asset) : ''].join(' ').toLowerCase();
-    return words.every(w => { const n = w.replace(/[,원]/g, ''); return hay.includes(w) || (/^\d+$/.test(n) && String(Math.round(t.krw || 0)).includes(n)); });
+    return words.every(({ w, n, on }) => (on && on(t.date)) || hay.includes(w) || (/^\d+$/.test(n) && String(Math.round(t.krw || 0)).includes(n)));
   });
-  if (!list.length) return `<p class="empty">‘${esc(App.find.trim())}’ 기록이 없어요.</p>`;
+  if (!found.length) return `<p class="empty">‘${esc(App.find.trim())}’ 기록이 없어요.</p>`;
+  const by = {}; found.forEach(t => { const y = t.date.slice(0, 4); by[y] = (by[y] || 0) + 1; });
+  const years = Object.keys(by).sort().reverse(); if (!by[App.findYear]) App.findYear = '';
+  const list = App.findYear ? found.filter(t => t.date.slice(0, 4) === App.findYear) : found, more = list.length - App.findMax;
   const o = U.sum(list.filter(t => t.kind === 'expense').map(t => t.krw || 0)), i = U.sum(list.filter(t => t.kind === 'income').map(t => t.krw || 0));
-  return `<div class="between" style="padding-bottom:20px"><b>${U.comma(list.length)}건</b><span class="num dim">${[i && `수입 ${won(i)}`, o && `지출 ${won(o)}`].filter(Boolean).join(', ')}</span></div>${dayGroups(list, 200, { full: true, where: true })}${list.length > 200 ? '<p class="empty">최근 200건까지 보여줘요. 단어를 더 적으면 좁혀져요.</p>' : ''}`;
+  return `${years.length > 1 ? `<select id="findYear" aria-label="연도로 좁히기" style="margin-bottom:18px"><option value="">모든 연도 (${U.comma(found.length)}건)</option>${years.map(y => `<option value="${y}" ${y === App.findYear ? 'selected' : ''}>${y}년 (${U.comma(by[y])}건)</option>`).join('')}</select>` : ''}<div class="between" style="padding-bottom:20px"><b>${U.comma(list.length)}건</b><span class="num dim">${[i && `수입 ${won(i)}`, o && `지출 ${won(o)}`].filter(Boolean).join(', ')}</span></div>${dayGroups(list, App.findMax, { full: true, where: true })}${more > 0 ? `<button class="btn line" data-act="findMore" style="margin-top:20px">${U.comma(Math.min(more, FIND_STEP))}건 더 보기</button>` : ''}`;
 }
 
 /* ---------- 예산 ---------- */
@@ -428,6 +442,7 @@ const ACTIONS = {
   month: el => { App.cursor = shiftPeriod('month', App.cursor, +el.dataset.v); render(); },
   pickMonth: () => monthPicker(),
   day: el => { App.sel = el.dataset.d; render(); const b = $(`.day[data-d="${App.sel}"]`); if (b) b.focus({ preventScroll: true }); },
+  findMore: () => { const n = U.$$('#found .tx').length; App.findMax += FIND_STEP; $('#found').innerHTML = foundHTML(); const b = U.$$('#found .tx')[n]; if (b) b.focus({ preventScroll: true }); },
   add: () => txForm({ date: App.sel, kind: App.calKind }), calKind: el => { App.calKind = el.dataset.v; render(); }, tx: el => openTx(el.dataset.id),
   filter: el => { App.filter = el.dataset.v; render(); },
   unit: el => { App.unit = el.dataset.v; App.pts.stats = null; render(); },
@@ -471,7 +486,7 @@ function runDue() {
   const paid = autoBond(); if (paid.length) savedToast(paid.length === 1 ? `${paid[0]}, 자동으로 기록했어요` : `채권 이자와 만기 ${paid.length}건을 기록했어요`);
   const list = Store.pendingRules();
   if (list.length > 15) {
-    confirmSheet('밀린 고정 지출·수입을 기록할까요?', `쉬는 동안 ${list.length}건이 밀렸어요. ${U.fmtDateShort(list.map(x => x.d).sort()[0])}부터 오늘까지예요.`, () => { Store.runRules(list); render(); savedToast(`${list.length}건을 기록했어요`); }, '모두 기록', false);
+    confirmSheet('밀린 고정 지출·수입을 기록할까요?', `쉬는 동안 ${list.length}건이 밀렸어요. ${U.fmtDay(list.map(x => x.d).sort()[0])}부터 오늘까지예요.`, () => { Store.runRules(list); render(); savedToast(`${list.length}건을 기록했어요`); }, '모두 기록', false);
     return;
   }
   const made = Store.runRules(list); if (made.length) savedToast(made.length === 1 ? `${made[0].r.name}, 자동으로 기록했어요` : `고정 지출·수입 ${made.length}건을 기록했어요`);
@@ -490,7 +505,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet() || goBack();
   if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing) e.target.blur();       // 휴대폰 자판을 내린다
 });
-document.addEventListener('input', e => { if (e.target.id === 'find') { App.find = e.target.value; $('#found').innerHTML = foundHTML(); } });
+document.addEventListener('input', e => { if (e.target.id === 'find') { App.find = e.target.value; App.findMax = FIND_STEP; $('#found').innerHTML = foundHTML(); } });
+document.addEventListener('change', e => { if (e.target.id === 'findYear') { App.findYear = e.target.value; App.findMax = FIND_STEP; $('#found').innerHTML = foundHTML(); } });
 window.addEventListener('popstate', () => Back.pop());
 
 $('#tabbar').innerHTML = [['cal', 'cal', '달력'], ['list', 'list', '내역'], ['budget', 'pie', '예산'], ['stats', 'bar', '통계'], ['assets', 'wallet', '자산']].map(([k, i, n]) => `<button class="tab" data-tab="${k}"><span>${Icon.svg(i, 24, 2)}</span>${n}</button>`).join('');

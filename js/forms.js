@@ -53,15 +53,26 @@ function txForm(opt = {}) {
     const curOf = id => { const f = farOf(id), a = f ? f.a : Store.account(id); return a ? a.currency : (t && t.currency) || 'KRW'; };
     const fillTo = v => { to.innerHTML = accountsFor(/^book:/.test(v || '') ? null : v, acct.value) + (t ? '' : otherAccounts(v)); }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
-    let backMonth = t && t.refMonth ? t.refMonth : null, backCat = t && t.kind === 'refund' ? t.categoryId : (S.txs.filter(x => x.kind === 'refund').pop() || {}).categoryId || (Store.category('c_trans') ? 'c_trans' : (S.categories.find(c => c.type === 'expense') || {}).id);
-
+    // 환급: 어떤 지출을 돌려받았는지 고르면 달과 카테고리가 따라온다. 고르지 않으면 이번 달이고, 같은 메모로 적은 환급이 있으면 그때처럼 한다
+    let backMonth = t && t.refMonth ? t.refMonth : null, backCat = t && t.kind === 'refund' ? t.categoryId : null, backTx = '';
+    const monthOf = d => periodRange('month', d).from, isSpent = x => x.kind === 'expense' && (Store.category(x.categoryId) || {}).type === 'expense';
+    function backGuess(base) {
+      const m = memo.value.trim(), x = m && recent.find(x => x.kind === 'refund' && x.memo === m && x.refMonth && Store.category(x.categoryId));
+      if (x) { const [y1, m1] = monthOf(x.date).split('-').map(Number), [y2, m2] = x.refMonth.split('-').map(Number); return [U.addMonths(base, -Math.max(0, (y1 - y2) * 12 + m1 - m2)).slice(0, 7), x.categoryId]; }
+      const e = recent.find(isSpent) || {}; return [base.slice(0, 7), e.categoryId || (S.categories.find(c => c.type === 'expense') || {}).id];
+    }
     function paintBack() {
       const on = kind === 'income' && back; q('#f_backbox').hidden = !on; if (!on) return;
-      const base = periodRange('month', date.value).from, months = Array.from({ length: 13 }, (_, i) => U.addMonths(base, -i).slice(0, 7)); if (backMonth && !months.includes(backMonth)) months.push(backMonth);
-      const m = backMonth || months[1];
-      q('#f_backbox').innerHTML = `<div class="between"><span><b>돈을 쓴 달의 지출에서 빼기</b></span><button class="toggle ${take ? 'on' : ''}" id="f_take" role="switch" aria-checked="${take}" aria-label="돈을 쓴 달의 지출에서 빼기"></button></div>${take ? `<div class="row" style="margin-top:10px">${sel('f_bm', months.map(x => [x, `${x.slice(0, 4) !== date.value.slice(0, 4) ? x.slice(0, 4) + '년 ' : ''}${+x.slice(5)}월`]), m)}${sel('f_bc', S.categories.filter(c => c.type === 'expense').map(c => [c.id, catName(c)]), backCat)}</div><p class="hint">통장에는 받은 날 들어오고, 지출은 ${+m.slice(5)}월에서 줄어요.</p>` : '<p class="hint">수입으로 적어요.</p>'}`;
+      const d = date.value || U.today(), base = monthOf(d), g = backGuess(base), m = backMonth || g[0], c = backCat || g[1], v = curOf(acct.value) === 'KRW' ? U.unmask(amt.value) : 0;
+      const months = Array.from({ length: 13 }, (_, i) => U.addMonths(base, -i).slice(0, 7)); if (!months.includes(m)) months.push(m);
+      const spent = Store.txsIn(U.addMonths(base, -2), d).filter(x => isSpent(x) && (x.id === backTx || (x.krw || 0) >= v)).slice(0, 40);
+      const mon = x => `${x.slice(0, 4) !== d.slice(0, 4) ? x.slice(0, 4) + '년 ' : ''}${+x.slice(5)}월`;
+      q('#f_backbox').innerHTML = `<div class="between"><span><b>돈을 쓴 달의 지출에서 빼기</b></span><button class="toggle ${take ? 'on' : ''}" id="f_take" role="switch" aria-checked="${take}" aria-label="돈을 쓴 달의 지출에서 빼기"></button></div>${take ? `${spent.length ? `<div style="margin-top:10px">${sel('f_bx', [['', '돌려받은 지출 고르기'], ...spent.map(x => [x.id, `${U.fmtDateShort(x.date)} ${x.memo || catName(Store.category(x.categoryId))} ${won(x.krw)}`])], backTx)}</div>` : ''}<div class="row" style="margin-top:10px">${sel('f_bm', months.map(x => [x, mon(x)]), m)}${sel('f_bc', S.categories.filter(c => c.type === 'expense').map(c => [c.id, catName(c)]), c)}</div><p class="hint">통장에는 받은 날 들어오고, ${mon(m)} ${esc(catName(Store.category(c)))} 지출이 줄어요.</p>` : '<p class="hint">수입으로 적어요.</p>'}`;
       q('#f_take').onclick = () => { take = !take; paintBack(); };
-      if (take) { q('#f_bm').setAttribute('aria-label', '돈을 쓴 달'); q('#f_bc').setAttribute('aria-label', '돈을 쓴 카테고리'); q('#f_bm').onchange = e => { backMonth = e.target.value; paintBack(); }; q('#f_bc').onchange = e => { backCat = e.target.value; }; }
+      if (!take) return;
+      q('#f_bm').setAttribute('aria-label', '돈을 쓴 달'); q('#f_bc').setAttribute('aria-label', '돈을 쓴 카테고리');
+      q('#f_bm').onchange = e => { backMonth = e.target.value; backTx = ''; paintBack(); }; q('#f_bc').onchange = e => { backCat = e.target.value; backTx = ''; paintBack(); };
+      if (q('#f_bx')) { q('#f_bx').setAttribute('aria-label', '돌려받은 지출'); q('#f_bx').onchange = e => { const x = Store.tx(e.target.value); backTx = x ? x.id : ''; backMonth = x ? monthOf(x.date).slice(0, 7) : null; backCat = x ? x.categoryId : null; paintBack(); }; }
     }
     function paintCats() {
       q('#f_catbox').hidden = kind === 'transfer'; if (kind === 'transfer') { paintBack(); return; }
@@ -93,24 +104,26 @@ function txForm(opt = {}) {
       q('#f_acctl').textContent = { expense: '출금 계좌', income: '입금 계좌', transfer: '보내는 계좌' }[kind]; q('#f_tobox').hidden = kind !== 'transfer'; if (q('#f_asset_box')) q('#f_asset_box').hidden = kind === 'transfer' || (kind === 'income' && back);
       paintCats(); paintAmt(); paintFreq();
     }
-    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; all = false; if (!t) { acct.innerHTML = accountsFor(lastAcct(kind)); fillTo((recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId); } paint(); };
+    q('#f_kind').onmousedown = e => e.preventDefault();       // 종류를 바꿔도 금액 칸의 커서와 자판이 그대로 있게
+    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; all = false; if (!t) { acct.innerHTML = accountsFor(lastAcct(kind)); fillTo((recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId); } paint(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
     q('#f_quick').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { amt.value = U.comma(U.unmask(amt.value) + +b.dataset.v); paintAmt(); } };
     q('#f_cats').onclick = e => {
       const b = e.target.closest('[data-c]'); if (!b) return; const id = b.dataset.c;
       if (id === '__all') { all = true; paintCats(); return; }
       if (id === '__new') { categoryForm(null, kind, c => { cat = c.id; back = false; picked = true; paintCats(); }); return; }
       back = id === '__back'; if (!back) cat = id; picked = true; paintCats();
+      if (back) q('#f_backbox').scrollIntoView({ block: 'center' });       // 어느 달에서 빠지는지 저장하기 전에 보이게
     };
     // 같은 메모를 전에 적은 적이 있으면 그때의 카테고리를 골라 준다
-    memo.oninput = () => { if (picked || kind === 'transfer') return; const m = memo.value.trim(), x = m && recent.find(x => x.kind === kind && x.memo === m && Store.category(x.categoryId)); if (x) { cat = x.categoryId; paintCats(); } };
-    bindAmount(amt, { on: paintAmt }); bindAmount(toAmt); bindDate(date, paint);
+    memo.oninput = () => { if (kind === 'income' && back) { paintBack(); return; } if (picked || kind === 'transfer') return; const m = memo.value.trim(), x = m && recent.find(x => x.kind === kind && x.memo === m && Store.category(x.categoryId)); if (x) { cat = x.categoryId; paintCats(); } };
+    bindAmount(amt, { on: () => { paintAmt(); if (kind === 'income' && back) paintBack(); } }); bindAmount(toAmt); bindDate(date, paint);
     acct.onchange = () => { fillTo(to.value); paintAmt(); }; to.onchange = paintAmt;
 
     q('[data-x="save"]').onclick = () => {
       const amount = U.unmask(amt.value); if (!(amount > 0)) { toast('금액을 적어 주세요'); amt.focus(); return; }
       const cur = curOf(acct.value), d = date.value || U.today(), refund = kind === 'income' && back && take;
       const p = { date: d, kind: refund ? 'refund' : kind, amount, currency: cur, rate: t && t.currency === cur && t.accountId === acct.value ? t.rate : Store.rateAt(cur, d) || 1, accountId: acct.value, memo: memo.value.trim(), toAccountId: null, toAmount: null, refMonth: null,
-        categoryId: kind === 'transfer' ? null : refund ? backCat : kind === 'income' && back ? (Store.category('i_refund') ? 'i_refund' : 'i_etc') : cat };
+        categoryId: kind === 'transfer' ? null : refund ? q('#f_bc').value : kind === 'income' && back ? (Store.category('i_refund') ? 'i_refund' : 'i_etc') : cat };
       if (refund) p.refMonth = q('#f_bm').value;
       if (q('#f_asset')) p.asset = kind !== 'transfer' && !refund && q('#f_asset').value ? q('#f_asset').value : undefined; else if (t && t.asset) p.asset = t.asset;
       if (t && t.sid) p.sid = kind === 'income' && acct.value === t.accountId ? t.sid : undefined;
@@ -615,7 +628,6 @@ PAGES.help = () => {
   const q = (t, a, open) => `<details class="qa" ${open ? 'open' : ''}><summary>${t}</summary><p>${a}</p></details>`;
   return `${subTop('도움말')}<div class="blk">
     ${q('홈 화면에 앱처럼 두려면?', `<b>아이폰</b>은 사파리에서 열고 공유 버튼을 누른 뒤 ‘홈 화면에 추가’를 골라 주세요.<br><b>안드로이드</b>는 크롬 오른쪽 위 메뉴에서 ‘홈 화면에 추가’를 골라 주세요. 인터넷이 끊겨도 열려요.${S.txs.length && inSafari() ? '<br><b>사파리에서 쓰던 기록은 홈 화면 앱으로 저절로 옮겨지지 않아요.</b> 먼저 백업 파일을 저장하고, 홈 화면에서 연 앱에서 불러와 주세요.' : ''}`, inSafari())}
-    ${q('2.0에서 무엇이 달라졌나요?', '달력이 첫 화면이 됐고, 내역·예산·통계·자산을 나눴어요. 고정 지출·수입, 환급, 기록 찾기, 백업 알림이 새로 생겼어요. 전에 쓴 기록은 그대로 있어요.')}
     ${q('카드로 쓴 돈은 어떻게 적나요?', '계좌 종류에서 ‘카드 대금·빚’을 하나 만들고, 카드로 쓴 지출의 출금 계좌로 골라 주세요. 카드 대금이 빠져나간 날에는 통장에서 카드로 ‘이체’를 적으면 두 번 빠지지 않아요.')}
     ${q('교통비 환급은 어떻게 적나요?', '수입에서 ‘환급’을 고르고 돈을 쓴 달을 정해 주세요. 통장에는 받은 날 들어오고, 지출은 돈을 쓴 달에서 줄어요.')}
     ${q('주식은 매일 적어야 하나요?', '아니요. 가끔 자산에서 ‘평가금액 갱신’을 누르고 증권사 앱에 보이는 금액만 적어 주세요. 주식을 사려고 보낸 돈은 ‘이체’로 적어요.')}

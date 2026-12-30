@@ -34,13 +34,17 @@ const U = (() => {
     if (v >= 1000) return s + comma(Math.round(v / 1000)) + '천';
     return s + comma(Math.round(v));
   }
-  // 달력 칸처럼 좁은 곳: 9,500 / 10.8만 / 1.2억
-  function short(n) {
+  // 달력 칸처럼 좁은 곳: 9,500 / 10.8만 / 212만 / 1235만 / 1.2억 (글자를 아주 크게 볼 때는 10만부터 소수점을 뺀다)
+  function short(n, big = false) {
     const v = Math.abs(Math.round(n || 0));
     if (v < 1e4) return comma(v);
-    if (v < 1e8) return (v >= 1e7 ? comma(Math.round(v / 1e4)) : String(+(v / 1e4).toFixed(1))) + '만';
-    return (+(v / 1e8).toFixed(1)).toLocaleString('ko-KR') + '억';
+    const man = v >= (big ? 1e5 : 1e6) ? Math.round(v / 1e4) : +(v / 1e4).toFixed(1);
+    if (man < 1e4) return man + '만';
+    const eok = v / 1e8;
+    return (eok >= 100 ? comma(Math.round(eok)) : +eok.toFixed(1)) + '억';
   }
+  // 글자 폭 어림(글자 크기의 몇 배인지): 숫자 .6, 쉼표·점 .28, 한글 .9
+  const wide = s => [...String(s)].reduce((a, c) => a + (/[.,]/.test(c) ? .28 : /[\d•]/.test(c) ? .6 : .9), 0);
   // 입력창용: 숫자만 남기고 콤마 삽입 (소수점 허용)
   function maskNumber(str, allowDecimal = false, allowMinus = false) {
     if (str == null) return '';
@@ -111,7 +115,7 @@ const U = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const sum = arr => arr.reduce((a, b) => a + b, 0);
 
-  return { uid, comma, won, wonS, signed, fx, abbr, short, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, fmtDate, fmtDay, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
+  return { uid, comma, won, wonS, signed, fx, abbr, short, wide, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, fmtDate, fmtDay, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
 })();
 
 /* 통화 정의: rate = 1단위당 원화. per = 입력 편의 단위 (엔은 100엔당) */

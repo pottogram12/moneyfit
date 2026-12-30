@@ -69,7 +69,7 @@ svg{flex:none;display:block}img{display:block}
 .wk{font-size:.875rem;color:var(--dim);text-align:center;padding-bottom:6px}.wk .h{color:var(--hol)}
 .days{gap:4px 2px}
 .day{min-height:60px;border-radius:14px;padding:7px 0 6px;display:flex;flex-direction:column;align-items:center;gap:3px}
-.day b{font-size:1.0625rem;line-height:1.5rem;font-weight:400}.day.sel b{font-weight:700}.day span{font-size:min(.875rem,3.9vw);line-height:1.125rem;white-space:nowrap;color:var(--dim)}
+.day b{font-size:1.0625rem;line-height:1.5rem;font-weight:400}.day.sel b{font-weight:700}.day span{font-size:min(.875rem,calc((min(100vw,560px) - 66px) / 7 / var(--n,3)));line-height:1.125rem;white-space:nowrap;color:var(--dim)}
 .day.h b{color:var(--hol)}.day.f b{color:var(--dim)}.day.h.f b{color:var(--hol)}
 .day.l3{background:var(--r1)}.day.l4{background:var(--r2)}.day.l4 span,.day.sel span{color:var(--ink)}
 .day.sel{box-shadow:inset 0 0 0 2px var(--ink)}
@@ -163,7 +163,8 @@ details.more{margin-top:18px}summary{cursor:pointer;min-height:52px;display:flex
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.875rem;color:var(--dim);height:62px}.tab span{width:52px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
 .tab.active{color:var(--ink);font-weight:700}.tab.active span{background:var(--m0)}
 html[data-fs="xl"] .tab{font-size:.8rem}
-.toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translateX(-50%);max-width:min(92vw,520px);background:var(--ink);color:#fff;padding:13px 20px;border-radius:14px;font-size:1rem;z-index:200;text-align:center;line-height:1.5}
+/* 아래쪽에는 기록·저장 단추와 자판이 있어서, 알림은 위에 뜨고 누르는 것을 막지 않는다 */
+.toast{position:fixed;left:50%;top:calc(12px + var(--safe-t));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);pointer-events:none;background:var(--ink);color:#fff;padding:13px 20px;border-radius:14px;font-size:1rem;z-index:200;text-align:center;line-height:1.5}
 
 .lead{line-height:1.7;margin-top:10px}
 .hello{padding:calc(72px + var(--safe-t)) 24px 76px}.hello img{border-radius:18px}
