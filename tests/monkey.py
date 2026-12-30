@@ -23,13 +23,19 @@ CHECK = r"""()=>{if(S!==Store.get())return null;const t=document.body.innerText,
   const f=Store.balancesAt(U.today());for(const x of S.accounts)if(Math.abs(f[x.id].bal-a[x.id].bal)>.005)o.push('다시 계산 '+x.name);
   const to=U.today(),from=U.addDays(to,-60),w=Store.breakdown(from,to),fl=Store.flow(from,to,{refund:true}),d=Store.totalKRWAt(to).total-Store.totalKRWAt(U.addDays(from,-1)).total;
   return o}"""
+# 지어낸 은행 문자와 표를 번갈아 준다
+PASTE = r"""()=>{let n=0;window.PASTE=()=>{const d=i=>U.addDays(U.today(),-i),R=(a)=>a[(n*7+a.length*3)%a.length];n++;
+  if(n%3===0)return [0,1,2,3].map(i=>`[신한은행] ${d(i).slice(5).replace('-','/')} 1${i}:0${i} 출금 ${(i+1)*1500}원 별빛문방`).join('\n\n')+`\n\n${d(0).replace(/-/g,'.')} 09:00:00\n홍길동\n입금 20,000원`;
+  return ['거래일시\t구분\t거래금액\t내용'].concat(Array.from({length:12},(_,i)=>`${d(i%5).replace(/-/g,'.')} 1${i%10}:00:00\t${i%4?'출금':'입금'}\t${(i%6+1)*2500}\t${['구름마트','스타벅스별빛점','홍길동','신한카드대금','<b>가게</b>','이자'][(i+n)%6]}`)).join('\n')}}"""
 with sync_playwright() as p:
     exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
     for seed in range(N):
         R = random.Random(1000 + seed); errs = []; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True, accept_downloads=True); c.route('**/accounts.google.com/**', lambda r: r.abort()); pg = c.new_page(); pg.set_default_timeout(8000); pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('dialog', lambda d: d.dismiss())
-        pg.goto(URL); pg.wait_for_selector('#view > *'); pg.evaluate('()=>loadSample()'); pg.wait_for_timeout(500); pg.evaluate("()=>{window.print=()=>{};S.settings.fs=['m','l','xl'][%d]}" % (seed % 3)); trail = []
+        pg.goto(URL); pg.wait_for_selector('#view > *'); pg.evaluate('()=>loadSample()'); pg.wait_for_timeout(500); pg.evaluate("()=>{window.print=()=>{};Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>window.PASTE()},configurable:true});S.settings.fs=['m','l','xl'][%d]}" % (seed % 3)); trail = []
+        pg.evaluate(PASTE)
         for k in range(STEPS):
-            if k % 40 == 0: pg.evaluate("t=>{closeSheets();home(t)}", R.choice(['assets', 'assets', 'assets', 'cal', 'list', 'stats', 'budget']))
+            if k % 120 == 40: pg.evaluate('()=>{closeSheets();home("cal");reviewSheet(Quick.any(PASTE()))}')     # 은행 내역 확인 화면에서 40번
+            elif k % 40 == 0: pg.evaluate("t=>{closeSheets();home(t)}", R.choice(['assets', 'assets', 'assets', 'cal', 'list', 'stats', 'budget']))
             try: r = pg.evaluate(STEP, [R.random(), R.random(), R.random(), R.random() < .6])
             except Exception as e: errs.append('멈춤 ' + str(e)[:160]); r = ['?', '?']
             trail.append(r[1]); seen[r[1]] = seen.get(r[1], 0) + 1; total += 1

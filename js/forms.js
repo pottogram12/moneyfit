@@ -22,6 +22,7 @@ function bindDate(el, on) { el.addEventListener('click', () => { try { el.showPi
 
 /* ============================================================ 지출·수입·이체 기록 */
 function openTx(id) { const t = Store.tx(id); if (!t) return; if ((t.sid && t.kind !== 'income') || t.kind === 'price') openStockTx(t); else if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') moveForm(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
+const NO_TO = '<option value="">옮길 다른 계좌가 없어요</option>';
 function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
   if (!t && !open.length) { accountForm(null, () => txForm(opt)); return; }
@@ -57,7 +58,7 @@ function txForm(opt = {}) {
     const q = s => box.querySelector(s), amt = q('#f_amt'), date = q('#f_date'), acct = q('#f_acct'), to = q('#f_to'), toAmt = q('#f_toamt'), memo = q('#f_memo');
     acct.innerHTML = accountsFor(t ? t.accountId : lastAcct(kind));
     const curOf = id => { const f = farOf(id), a = f ? f.a : Store.account(id); return a ? a.currency : (t && t.currency) || 'KRW'; };
-    const fillTo = v => { to.innerHTML = accountsFor(/^book:/.test(v || '') ? null : v, acct.value) + (t ? '' : otherAccounts(v)); }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
+    const fillTo = v => { to.innerHTML = accountsFor(/^book:/.test(v || '') ? null : v, acct.value) + (t ? '' : otherAccounts(v)) || NO_TO; }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     // 환급: 어떤 지출을 돌려받았는지 고르면 달과 카테고리가 따라온다. 고르지 않으면 이번 달이고, 같은 메모로 적은 환급이 있으면 그때처럼 한다
     let backMonth = t && t.refMonth ? t.refMonth : null, backCat = t && t.kind === 'refund' ? t.categoryId : null, backTx = '';
@@ -617,7 +618,7 @@ function ruleForm(id) {
       q('#q_month').hidden = freq !== 'year'; q('#q_day').hidden = freq === 'week'; q('#q_wd').hidden = freq !== 'week';
       const list = S.categories.filter(c => c.type === kind && c.id !== 'i_refund'); if (!list.some(c => c.id === cat)) cat = kind === 'income' ? 'i_salary' : 'c_home'; q('#q_catbox').hidden = kind === 'transfer'; q('#q_cat').innerHTML = opts(list.map(c => [esc(c.id), esc(catName(c))]), cat);
       q('#q_acctl').textContent = { expense: '출금 계좌', income: '입금 계좌', transfer: '보내는 계좌' }[kind]; q('#q_tobox').hidden = kind !== 'transfer';
-      const same = Store.account(acct.value); q('#q_to').innerHTML = S.accounts.filter(a => !a.archived && a.id !== acct.value && same && a.currency === same.currency).map(a => `<option value="${esc(a.id)}" ${r && a.id === r.toAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+      const same = Store.account(acct.value); q('#q_to').innerHTML = S.accounts.filter(a => !a.archived && a.id !== acct.value && same && a.currency === same.currency).map(a => `<option value="${esc(a.id)}" ${r && a.id === r.toAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('') || NO_TO;
       const cur = same ? same.currency : 'KRW'; q('#q_unit').textContent = unitOf(cur); amt.inputMode = modeOf(cur); hint();
     };
     q('#q_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; paint(); } }; q('#q_freq').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { freq = b.dataset.k; paint(); } };
