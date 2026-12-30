@@ -83,6 +83,7 @@ python3 tests/assets.py .                # 주식, 부동산, 채권 화면 (pla
 node tests/quick.js                      # 문자와 거래내역 표 읽기, 카테고리 고르기 규칙
 python3 tests/quick.py .                 # 빨리 적기 화면 (playwright 필요)
 python3 tests/paste.py .                 # 한꺼번에 넣기, 은행 파일 (tests/files의 파일은 모두 지어낸 내용)
+python3 tests/match.py .                 # 이미 적은 기록을 빼는 정확도
 python3 tests/fixes.py .                 # 2.3.3에서 고친 8가지 (playwright 필요)
 python3 tests/monkey.py . 24 500          # 아무 단추나 12,000번 누르기 (playwright 필요, 약 5분)
 python3 tests/gdrive.py .                # 구글 드라이브 백업, 가짜 드라이브 사용 (playwright 필요)

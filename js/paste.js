@@ -13,7 +13,7 @@ function prepare(list) {
   list.forEach(r => { if (r.from in acct) return; const id = known[r.from]; seen[r.from] = alive(id); acct[r.from] = alive(id) ? id : (r.who && Quick.account(r, open)) || (wonOnly().length === 1 ? wonOnly()[0].id : ''); });
   const debts = open.filter(a => a.type === 'debt'), cash = wonOnly().filter(a => a.type === 'cash');
   const rows = list.map((r, i) => {
-    const x = { i, date: r.date, time: r.time || '', amount: r.amount, kind: r.kind, name: r.name, from: r.from, label: r.label, on: true, why: '', to: '', cat: null, cancel: r.cancel, dir: r.kind === 'income' ? 'in' : 'out' };
+    const x = { i, sheet: r.sheet, date: r.date, time: r.time || '', amount: r.amount, kind: r.kind, name: r.name, from: r.from, label: r.label, on: true, why: '', to: '', cat: null, cancel: r.cancel, dir: r.kind === 'income' ? 'in' : 'out' };
     if (!x.amount && r.foreign) { const a = Store.rate(r.foreign.cur); if (a) { x.amount = Math.round(r.foreign.amount * a); x.why = `${r.foreign.cur} ${U.comma(r.foreign.amount, 2).replace(/\.00$/, '')}, 적어 둔 환율로 어림`; } else { x.on = false; x.why = `${r.foreign.cur} ${U.comma(r.foreign.amount, 2)}, 원화 금액을 적어 주세요`; } }
     const m = moved.get(Quick.norm(x.name)), card = x.kind === 'expense' && /카드\s?대금|카드\s?결제\s?대금|카드값/.test(x.name) && debts.length === 1;
     if (m && !r.cancel) { x.kind = 'transfer'; x.to = m.find(id => id && id !== acct[x.from] && alive(id)) || ''; }
@@ -26,17 +26,24 @@ function prepare(list) {
   rows.forEach((x, i) => { if (x.time && rows.slice(0, i).some(y => y.on && y.from === x.from && y.date === x.date && y.time === x.time && y.amount === x.amount && y.dir === x.dir && y.name === x.name)) { x.on = false; x.why = '두 번 붙은 내역'; } });
   // 결제와 그 취소가 함께 있으면 둘 다 뺀다
   rows.filter(x => x.cancel).forEach(c => { c.on = false; c.why = '취소된 결제'; const n = Quick.norm(c.name), p = rows.find(x => !x.cancel && x.on && x.kind === 'expense' && x.amount === c.amount && x.from === c.from && (!n || !x.name || Quick.norm(x.name) === n)); if (p) { p.on = false; p.why = '취소된 결제'; } });
-  overlap(rows);
+  overlap(rows, acct);
   return { rows, acct, seen, past };
 }
 function recat(x, past) { const list = catList(x.kind), g = Quick.guess(x.name, x.kind, list, past[x.kind]), etc = list.find(c => c.id === (x.kind === 'income' ? 'i_etc' : 'c_etc_e')) || list[0]; x.cat = g ? g.id : etc ? etc.id : null; x.guess = !!g; }
-// 이미 적은 기록과 겹치는지: 같은 날 같은 금액이면 겹친 것으로, 사흘 안의 같은 금액은 이름도 비슷할 때만. 기록 하나는 한 번만 짝짓는다
-function overlap(rows) {
-  const by = new Map(), used = new Set(); S.txs.forEach(t => { if (['expense', 'income', 'refund', 'transfer'].includes(t.kind)) { const k = Math.round(t.krw || 0); (by.get(k) || by.set(k, []).get(k)).push(t); } });
-  const fits = (x, t) => t.kind === 'transfer' || (x.dir === 'in' ? t.kind !== 'expense' : t.kind === 'expense'), like = (a, b) => { a = Quick.norm(a); b = Quick.norm(b); return !a || !b || a.includes(b) || b.includes(a); };
-  const mark = (x, t) => { used.add(t.id); x.on = false; x.why = `이미 적은 기록${t.memo && Quick.norm(t.memo) !== Quick.norm(x.name) ? ` (${t.memo})` : ''}`; };
-  const go = test => rows.forEach(x => { if (!x.on) return; const t = (by.get(x.amount) || []).find(t => !used.has(t.id) && fits(x, t) && test(x, t)); if (t) mark(x, t); });
-  go((x, t) => t.date === x.date && like(x.name, t.memo)); go((x, t) => t.date === x.date); go((x, t) => Math.abs(U.daysBetween(t.date, x.date)) <= 3 && t.memo && x.name && like(x.name, t.memo));
+// 이미 적은 기록과 겹치는지. 기록 하나는 한 번만 짝짓고, 가장 비슷한 것부터 짝짓는다
+//   같은 날 같은 금액: 같은 계좌면 겹친 것으로, 다른 계좌면 이름이나 카테고리도 같을 때만 (현금으로 쓴 같은 금액일 수 있다)
+//   날짜가 사흘까지 다른 것: 거래내역 표에서만. 표에는 그 기간의 거래가 다 있으므로, 짝이 없는 기록은 날짜를 잘못 적은 것이다. 문자는 어제와 같은 커피일 수 있어 보지 않는다
+function overlap(rows, acct) {
+  rows.forEach(x => { if (x.dup || x.near) { if (x.dup) x.on = true; x.why = x.was; x.dup = x.near = false; } });
+  const by = new Map(), used = new Set(), days = {}; S.txs.forEach(t => { if (['expense', 'income', 'refund', 'transfer'].includes(t.kind)) { const k = Math.round(t.krw || 0); (by.get(k) || by.set(k, []).get(k)).push(t); } });
+  rows.forEach(x => { if (!x.sheet) return; const d = days[x.from] || (days[x.from] = [x.date, x.date]); if (x.date < d[0]) d[0] = x.date; if (x.date > d[1]) d[1] = x.date; });
+  const fits = (x, t) => t.kind === 'transfer' || (x.dir === 'in' ? t.kind !== 'expense' : t.kind === 'expense'), like = (x, t) => { const a = Quick.norm(x.name), b = Quick.norm(t.memo); return !!a && !!b && (a.includes(b) || b.includes(a)); };
+  const mine = (x, t) => { const me = acct[x.from]; return !me || (t.kind === 'transfer' && x.dir === 'in' ? t.toAccountId : t.accountId) === me; }, cat = (x, t) => !!x.cat && x.guess && x.cat === t.categoryId, on = (x, t) => t.date === x.date, close = (x, t) => x.sheet && Math.abs(U.daysBetween(t.date, x.date)) <= 3 && t.date >= days[x.from][0] && t.date <= days[x.from][1];
+  const go = (test, near) => rows.forEach(x => { if (!x.on || x.touched || x.near) return; const t = (by.get(x.amount) || []).find(t => !used.has(t.id) && fits(x, t) && test(x, t)); if (!t) return;
+    const same = mine(x, t), who = [t.memo && !like(x, t) && t.memo, !same && acctName(t.accountId)].filter(Boolean).join(', '); used.add(t.id); x.was = x.why;
+    if (near) { x.near = true; x.why = [x.was, `${acctName(t.accountId)}에 같은 금액이 있어요`].filter(Boolean).join(', '); } else { x.dup = true; x.on = false; x.why = `이미 적은 기록${who ? ` (${who})` : ''}`; } });
+  [like, cat, () => true].forEach(f => go((x, t) => on(x, t) && mine(x, t) && f(x, t))); [like, cat].forEach(f => go((x, t) => on(x, t) && f(x, t)));
+  [like, cat, () => true].forEach(f => go((x, t) => close(x, t) && mine(x, t) && f(x, t))); go(on, true);
 }
 
 /* ---------- 확인 화면 ---------- */
@@ -57,17 +64,17 @@ function reviewSheet(list) {
     function paintFrom() {
       const fresh = froms.some(k => !P.seen[k]);
       q('#p_from').innerHTML = froms.map((k, i) => { const n = rows.filter(r => r.from === k).length, id = acct[k]; return `<div class="field" ${i ? '' : 'style="margin-top:0"'}><label for="p_a${i}">${esc(fromName(k))}${froms.length > 1 ? `, ${n}건` : ''}</label><select id="p_a${i}" data-k="${i}">${id ? '' : '<option value="">어느 계좌인지 골라 주세요</option>'}${accountsFor(id || null)}</select></div>`; }).join('') + (fresh ? '<p class="hint">한 번 고르면 같은 곳에서 온 내역은 다음부터 저절로 골라요.</p>' : '');
-      U.$$('[data-k]', q('#p_from')).forEach(e => { if (!acct[froms[+e.dataset.k]]) e.value = ''; e.onchange = () => { const k = froms[+e.dataset.k]; acct[k] = e.value; rows.forEach(r => { if (r.from === k && r.kind === 'transfer' && r.to === e.value) r.to = ''; }); paintFrom(); paint(); }; });
+      U.$$('[data-k]', q('#p_from')).forEach(e => { if (!acct[froms[+e.dataset.k]]) e.value = ''; e.onchange = () => { const k = froms[+e.dataset.k]; acct[k] = e.value; rows.forEach(r => { if (r.from === k && r.kind === 'transfer' && r.to === e.value) r.to = ''; }); overlap(rows, acct); paintFrom(); paint(); }; });
     }
     const sum = r => { const c = Store.category(r.cat), a = esc(acctName(acct[r.from] || '') === '지운 계좌' ? '계좌' : acctName(acct[r.from])), o = r.to ? esc(acctName(r.to)) : '계좌 고르기'; return [r.kind === 'transfer' ? (r.dir === 'in' ? `${o} → ${a}` : `${a} → ${o}`) : esc(catName(c)), r.why && esc(r.why)].filter(Boolean).join(', '); };
     function paint() {
-      const on = rows.filter(r => r.on), days = [...new Set(rows.map(r => r.date))], dup = rows.filter(r => /^이미/.test(r.why)).length, etc = on.filter(r => r.kind !== 'transfer' && !r.guess).length;
+      const on = rows.filter(r => r.on), days = [...new Set(rows.map(r => r.date))], dup = rows.filter(r => r.dup && !r.on).length, etc = on.filter(r => r.kind !== 'transfer' && !r.guess).length;
       q('#p_list').innerHTML = `${many ? `<div class="between pickall"><span>${[dup && `이미 적은 기록 같은 ${dup}건은 뺐어요.`, etc && `처음 보는 이름 ${etc}건은 기타로 두었어요.`].filter(Boolean).join(' ') || '누르면 고칠 수 있어요.'}</span><button class="lnk" data-x="all">${on.length === rows.length ? '모두 빼기' : '모두 고르기'}</button></div>` : ''}${days.map(d => `<section><h3 class="dayh"><span>${d.slice(0, 4) === U.today().slice(0, 4) ? '' : d.slice(0, 4) + '년 '}${fullDay(d)}</span></h3>${rows.filter(r => r.date === d).map(r => `<div class="pick ${r.on ? '' : 'off'}"><button class="ck ${r.on ? 'on' : ''}" role="checkbox" aria-checked="${r.on}" data-c="${r.i}" aria-label="${esc(r.name || '이름 없음')} ${won(r.amount)} 넣기"><i>${Icon.svg('check', 18, 3)}</i></button><button class="tx" data-e="${r.i}"><span class="t"><span class="ellip" style="display:block">${esc(r.name || (r.kind === 'transfer' ? '이체' : catName(Store.category(r.cat))))}</span><small class="ellip">${sum(r)}</small></span><span class="a num ${r.kind === 'transfer' ? 'soft' : r.kind === 'income' ? 'inc' : ''}">${!r.amount ? '금액 없음' : (r.kind === 'transfer' ? '' : r.kind === 'income' ? '+' : '-') + won(r.amount)}</span></button></div>`).join('')}</section>`).join('')}`;
       q('[data-x="save"]').textContent = on.length ? `${on.length}건 저장` : '저장할 것을 골라 주세요'; q('[data-x="save"]').disabled = !on.length;
       const of = e => rows.find(r => r.i === +(e.dataset.c || e.dataset.e));
-      U.$$('[data-c]', q('#p_list')).forEach(e => { e.onclick = () => { const r = of(e); if (!r.on && !r.amount) { edit(r); return; } r.on = !r.on; paint(); const b = q(`[data-c="${r.i}"]`); if (b) b.focus({ preventScroll: true }); }; });
+      U.$$('[data-c]', q('#p_list')).forEach(e => { e.onclick = () => { const r = of(e); if (!r.on && !r.amount) { edit(r); return; } r.on = !r.on; r.touched = true; paint(); const b = q(`[data-c="${r.i}"]`); if (b) b.focus({ preventScroll: true }); }; });
       U.$$('[data-e]', q('#p_list')).forEach(e => { e.onclick = () => edit(of(e)); });
-      if (q('[data-x="all"]')) q('[data-x="all"]').onclick = () => { const v = on.length !== rows.length; rows.forEach(r => { r.on = v && r.amount > 0; }); paint(); };
+      if (q('[data-x="all"]')) q('[data-x="all"]').onclick = () => { const v = on.length !== rows.length; rows.forEach(r => { r.on = v && r.amount > 0; r.touched = true; }); paint(); };
     }
     // 한 줄 고치기. 같은 이름의 다른 줄도 카테고리와 종류를 함께 바꾼다
     function edit(r) {
@@ -85,7 +92,7 @@ function reviewSheet(list) {
           const amount = U.unmask(g('#e_amt').value); if (!(amount > 0)) { toast('금액을 적어 주세요'); g('#e_amt').focus(); return; } if (kind === 'transfer' && !g('#e_to').value) { toast(r.dir === 'in' ? '보낸 계좌를 골라 주세요' : '받는 계좌를 골라 주세요'); return; }
           const was = Quick.norm(r.name), next = { kind, cat: kind === 'transfer' ? null : g('#e_cat').value, to: kind === 'transfer' ? g('#e_to').value : '', guess: true }, turned = next.kind !== r.kind || next.cat !== r.cat || next.to !== r.to; let n = 0;
           if (turned && was) rows.forEach(x => { if (x !== r && !x.fixed && x.dir === r.dir && x.from === r.from && Quick.norm(x.name) === was) { Object.assign(x, next); if (/^내 이름/.test(x.why)) x.why = ''; n++; } });
-          Object.assign(r, next, { name: g('#e_name').value.trim(), amount, date: g('#e_date').value || r.date, on: true, why: '', fixed: true }); closeSheet(); paint(); if (n) toast(`같은 이름 ${n}건도 함께 바꿨어요`);
+          Object.assign(r, next, { name: g('#e_name').value.trim(), amount, date: g('#e_date').value || r.date, on: true, why: '', dup: false, near: false, touched: true, fixed: true }); closeSheet(); paint(); if (n) toast(`같은 이름 ${n}건도 함께 바꿨어요`);
         };
       });
     }

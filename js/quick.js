@@ -211,7 +211,7 @@ const Quick = (() => {
       else if (a) { amount = Math.abs(a); if (col.card) cancel = cancel || a < 0; else if (/출금|지급|결제|보낸|이체출|사용/.test(d)) kind = 'expense'; else if (/입금|받은|이자/.test(d)) kind = 'income'; else kind = minus ? (a < 0 ? 'expense' : 'income') : 'expense'; if (!col.card && a < 0) kind = 'expense'; }
       if (!amount) return;
       const said = col.names.map(k => String(r[k] == null ? '' : r[k]).replace(/\s+/g, ' ').trim()).filter(x => x && x !== '-' && cellNum(x) === null && !cellDay(x)), name = said.find(x => !PLAIN.test(x.replace(/\s/g, ''))) || said[0] || '';
-      list.push({ amount, foreign: null, date, dated: true, time: cellTime(val(r, col.time)) || cellTime(val(r, col.date)), kind, cancel, name: name.replace(/\(주\)|㈜|주식회사/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30), mine: !!owner && name === owner, who, from: who && tail ? `${who[0]}|${tail}` : `표|${who ? who[0] : ''}|${tail}|${col.head.slice(0, 40)}`, label: [who ? who[0] : '', tail].filter(Boolean).join(' ') });
+      list.push({ sheet: true, amount, foreign: null, date, dated: true, time: cellTime(val(r, col.time)) || cellTime(val(r, col.date)), kind, cancel, name: name.replace(/\(주\)|㈜|주식회사/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30), mine: !!owner && name === owner, who, from: who && tail ? `${who[0]}|${tail}` : `표|${who ? who[0] : ''}|${tail}|${col.head.slice(0, 40)}`, label: [who ? who[0] : '', tail].filter(Boolean).join(' ') });
     });
     return list.length ? list : null;
   }
