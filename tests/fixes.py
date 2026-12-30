@@ -22,7 +22,7 @@ with sync_playwright() as pw:
         r=p.evaluate("()=>{const e=document.querySelector('#fab'),b=e.getBoundingClientRect(),t=document.querySelector('#toast').getBoundingClientRect();return [document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===e,t.bottom<b.top||t.top>b.bottom,t.left>=0&&t.right<=innerWidth,t.top>=0]}"); check('1 저장 알림이 떠 있어도 기록 단추가 눌림',all(r),r)
     p.evaluate("()=>{home('cal');toast('이 계좌의 기록이 모두 지워지고 되돌릴 수 없으니 백업부터 해 주세요. 두 줄이 되는 긴 알림이에요')}"); r=p.evaluate("()=>{const t=document.querySelector('#toast').getBoundingClientRect(),o=[];document.querySelectorAll('.top button').forEach(e=>{const b=e.getBoundingClientRect(),x=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);if(!e.contains(x))o.push(e.outerHTML.slice(0,60))});return [o,t.left>=0&&t.right<=innerWidth]}"); check('1 긴 알림도 위쪽 단추를 막지 않음',r==[[],True],r)
     # 4 금액 칸 커서
-    p.evaluate("()=>{home('cal');txForm()}"); p.wait_for_timeout(200); f=[]
+    p.evaluate("()=>{home('cal');txForm()}"); p.wait_for_timeout(200); p.focus('#f_amt'); f=[]
     for k in ('income','transfer','expense'): p.click(f'#f_kind [data-k="{k}"]'); f.append(p.evaluate("()=>document.activeElement.id"))
     p.keyboard.type('1200'); p.click('#f_kind [data-k="income"]'); p.focus('#f_amt'); p.keyboard.type('0'); f.append(p.input_value('#f_amt')); check('4 종류를 바꿔도 금액 칸에 커서가 남음',f==['f_amt']*3+['12,000'],f)
     p.evaluate("()=>{closeSheets();openTx(S.txs[0].id)}"); p.wait_for_timeout(200); p.click('#f_kind [data-k="income"]'); check('4 고칠 때는 자판을 억지로 올리지 않음',p.evaluate("()=>document.activeElement.id")!='f_amt'); c.close()
@@ -37,7 +37,7 @@ with sync_playwright() as pw:
         c.close()
     # 5 환급
     c,p=ctx('2027-04-20'); setup(p,AC+";Store.addTx({date:'2027-03-11',accountId:a.id,amount:60000,categoryId:'c_trans',memo:'교통카드'});Store.addTx({date:'2027-04-12',kind:'refund',refMonth:'2027-03',accountId:a.id,amount:15000,categoryId:'c_trans',memo:'교통비 환급'});Store.addTx({date:'2027-04-18',accountId:a.id,amount:90000,categoryId:'c_food',memo:'회식'});Store.addTx({date:'2027-04-19',accountId:a.id,amount:4500,categoryId:'c_cafe',memo:'커피'})")
-    back=lambda: (p.evaluate("()=>{closeSheets();txForm({date:'2027-04-20'})}"),p.wait_for_timeout(200),p.click('#f_kind [data-k="income"]'),p.keyboard.type('45000'),p.click('#f_cats [data-c="__back"]'))
+    back=lambda: (p.evaluate("()=>{closeSheets();txForm({date:'2027-04-20'})}"),p.wait_for_timeout(200),p.click('#f_kind [data-k="income"]'),p.focus('#f_amt'),p.keyboard.type('45000'),p.click('#f_cats [data-c="__back"]'))
     back(); r=[p.input_value('#f_bm'),p.locator('#f_bx option').all_inner_texts()]; check('5 환급은 이번 달부터, 지난번 교통비를 따라가지 않음',r[0]=='2027-04' and r[1]==['돌려받은 지출 고르기','4.18 회식 90,000원','3.11 교통카드 60,000원'],r)
     r=p.evaluate("()=>{const a=document.querySelector('#f_backbox').getBoundingClientRect(),f=document.querySelector('.sheet .foot .btn').getBoundingClientRect();return a.top>=0&&a.bottom<=f.top}"); check('5 환급을 고르면 어느 달에서 빠지는지 바로 보임',r)
     p.select_option('#f_bx',index=1); r=[p.input_value('#f_bm'),p.input_value('#f_bc'),'4월 식비 지출이 줄어요' in p.inner_text('#f_backbox')]; check('5 지출을 고르면 달과 카테고리가 따라옴',r==['2027-04','c_food',True],r)
