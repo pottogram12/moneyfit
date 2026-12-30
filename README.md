@@ -29,7 +29,9 @@ python3 -m http.server 8080
 | 파일 | 하는 일 |
 |---|---|
 | `js/store.js` | 저장, 자산 종류, 잔액·환급·매도·고정 지출 계산, 백업 |
-| `js/quick.js` | 빨리 적기: 자주 적는 이름, 이름으로 카테고리 고르기, 카드·은행 문자 읽기 |
+| `js/quick.js` | 빨리 적기: 자주 적는 이름, 이름으로 카테고리 고르기, 카드·은행 문자와 거래내역 표 읽기 |
+| `js/paste.js` | 한꺼번에 넣기: 확인 화면, 겹친 기록 빼기, 은행 내역 가져오기 화면, 되돌리기 |
+| `js/filein.js` | 은행 파일 읽기: 엑셀(비밀번호 포함), CSV, 표로 된 .xls |
 | `js/term.js` | 예금·적금과 채권의 이자, 만기, 세금 계산 |
 | `js/app.js` | 달력·내역·예산·통계·자산, 화면 이동 |
 | `js/gdrive.js` | 구글 드라이브 백업 |
@@ -78,8 +80,9 @@ node tests/rules.js                      # 규칙 하나씩
 node tests/simulate.js 0 100             # 가상 사용자 100명 × 10년 (약 5분)
 node tests/stocks.js 500 300             # 종목 매매, 가상 투자자 500명 (약 2분)
 python3 tests/assets.py .                # 주식, 부동산, 채권 화면 (playwright 필요)
-node tests/quick.js                      # 문자 읽기, 카테고리 고르기 규칙
+node tests/quick.js                      # 문자와 거래내역 표 읽기, 카테고리 고르기 규칙
 python3 tests/quick.py .                 # 빨리 적기 화면 (playwright 필요)
+python3 tests/paste.py .                 # 한꺼번에 넣기, 은행 파일 (tests/files의 파일은 모두 지어낸 내용)
 python3 tests/fixes.py .                 # 2.3.3에서 고친 8가지 (playwright 필요)
 python3 tests/monkey.py . 24 500          # 아무 단추나 12,000번 누르기 (playwright 필요, 약 5분)
 python3 tests/gdrive.py .                # 구글 드라이브 백업, 가짜 드라이브 사용 (playwright 필요)

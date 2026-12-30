@@ -51,7 +51,7 @@ const Quick = (() => {
     ],
     income: [
       ['i_bonus', /상여|보너스|성과급|인센티브/],
-      ['i_salary', /급여|월급|임금|봉급/],
+      ['i_salary', /급여|월급|임금|봉급|인건비|상근비/],
       ['i_pocket', /용돈|세뱃돈/],
       ['i_interest', /이자|배당/],
       ['i_sell', /당근|중고|번개장터/],
@@ -83,9 +83,9 @@ const Quick = (() => {
   const CUT = '\u0001', DAY = '\u0002';                 // 지운 자리, 날짜가 있던 자리
   const WHO = [['KB국민', 'kb', '국민'], ['신한'], ['삼성'], ['현대'], ['롯데'], ['우리'], ['하나'], ['NH농협', 'nh', '농협'], ['IBK기업', 'ibk', '기업'], ['카카오뱅크', '카카오'], ['케이뱅크', 'k뱅크'], ['토스뱅크', '토스'], ['SC제일', '제일'], ['씨티'], ['수협'], ['새마을금고', 'mg'], ['신협'], ['우체국'], ['iM뱅크', '대구은행'], ['부산은행', 'bnk'], ['경남은행'], ['광주은행'], ['전북은행'], ['제주은행'], ['네이버페이'], ['카카오페이'], ['삼성페이'], ['페이코'], ['BC', '비씨']];
   const FOREIGN = { 달러: 'USD', 불: 'USD', 엔: 'JPY', 유로: 'EUR', 위안: 'CNY', 파운드: 'GBP' };
-  const NOISE = /^(?:일시불|할부|\d{1,2}개월(?:할부)?|무이자|승인|승인취소|취소|매출취소|부분취소|취소승인|체크카드|신용카드|체크|신용|카드|매출|해외|국내|해외승인|출금|입금|결제|완료|이용|사용|이체|자동이체|체크카드출금|카드출금|결제완료|누적|누적금액|잔액|본인|가족|법인|고객님|님|회원님|알림|안내|승인금액|승인일시|이용일시|이용금액|결제금액|거래금액|거래일시|거래시간|거래구분|가맹점|가맹점명|사용처|이용처|금액|일시|에서|원|krw|비씨|bc)$/i;
+  const NOISE = /^(?:일시불|할부|\d{1,2}개월(?:할부)?|무이자|승인|승인취소|취소|매출취소|부분취소|취소승인|체크카드|신용카드|체크|신용|카드|매출|해외|국내|해외승인|출금|입금|결제|완료|이용|사용|이체|자동이체|체크카드출금|카드출금|결제완료|누적|누적금액|잔액|본인|가족|법인|고객님|님|회원님|알림|안내|승인금액|승인일시|이용일시|이용금액|결제금액|거래금액|거래일시|거래시간|거래구분|계좌|통장|가맹점|가맹점명|사용처|이용처|금액|일시|에서|원|krw|비씨|bc)$/i;
   const tidy = s => {
-    let w = s.replace(/[\u0001\u0002]/g, ' ').replace(/\(주\)|㈜|주식회사/g, ' ').replace(/\s+/g, ' ').split(' ').map(x => x.replace(/^[\-:,/|·.\])}>"']+|[\-:,/|·[({<"']+$/g, '')).filter(x => x && !NOISE.test(x));
+    let w = s.replace(/[\u0001\u0002]/g, ' ').replace(/(^|\s)\(([^()]+)\)(?=\s|$)/g, '$1$2').replace(/\(주\)|㈜|주식회사/g, ' ').replace(/\s+/g, ' ').split(' ').map(x => x.replace(/^[\-:,/|·.\])}>"']+|[\-:,/|·[({<"']+$/g, '')).filter(x => x && !NOISE.test(x));
     w = w.filter(x => /[가-힣A-Za-z]/.test(x) || /^\d{1,2}$/.test(x)); if (!w.some(x => /[가-힣A-Za-z]{2}|[가-힣]/.test(x))) return '';
     return w.join(' ').replace(/에서$/, '').slice(0, 30).trim();
   };
@@ -99,9 +99,12 @@ const Quick = (() => {
   };
   const realDay = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= U.daysInMonth(y, m - 1) ? `${y}-${U.pad(m)}-${U.pad(d)}` : null);
 
+  // 어디서 온 문자인지 알아보는 이름. 은행 이름과 끝자리가 있으면 그것으로, 없으면 문자의 모양(날짜, 금액, 글자가 놓인 순서)으로 만든다
+  const ends = s => { const m = /\((\d{3,4})\)|(\d\*\d\*)|\*{2,}-?\d*?(\d{3,4})(?!\d)|\d{2,6}-\*+-(\d{3,6})/.exec(s); return m ? (m[1] || m[2] || m[3] || m[4]).slice(-4) : ''; };
+  const shape = s => s.trim().replace(/20\d{2}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}/g, 'Y').replace(/\d{1,2}[/.\-]\d{1,2}(?=\s)/g, 'D').replace(/\d{1,2}:\d{2}:\d{2}/g, 'S').replace(/\d{1,2}:\d{2}/g, 'T').replace(/[\d,]+/g, '0').replace(/출금|입금/g, 'I').replace(/[ \t]+/g, ' ').split('\n').map(l => l.trim()).filter(Boolean).map(l => l.replace(/[^YDSTI0원 ]+/g, 'w').replace(/w( w)+/g, 'w')).join('|').slice(0, 80);
   function readOne(raw, today) {
     let s = ` ${raw.replace(/[＊]/g, '*').replace(/[，]/g, ',').replace(/[\u00a0\t]/g, ' ')} `;
-    const cancel = /취소/.test(s);
+    const cancel = /취소/.test(s), tail = ends(s), clock = /(\d{1,2}):(\d{2})/.exec(s), pm = clock && /오후\s*\d{1,2}:\d{2}/.test(s) && +clock[1] < 12;
     // 결제한 돈이 아닌 금액: 누적, 잔액, 한도, 포인트
     s = s.replace(/(?:총\s*)?(?:누적|잔액|잔여|한도|이용\s*가능|사용\s*가능|출금\s*가능|포인트|적립|할인|거래\s*후)[^\d\n]{0,14}-?[\d,]+(?:\.\d+)?\s*(?:원|점|P\b)?/gi, CUT);
     s = s.replace(/https?:\/\/\S+/g, CUT).replace(/\[[^\]\n]*\d{3,4}-\d{4}[^\]\n]*\]/g, CUT).replace(/\b1[568]\d{2}-?\d{4}\b/g, CUT);
@@ -128,7 +131,7 @@ const Quick = (() => {
     if (!amount && !foreign) s = s.replace(/\n[ ]*(\d{1,3}(?:,\d{3})+)[ ]*(?=\n|$)/, (all, n) => { amount = U.unmask(n); return `\n${CUT}`; });
     if (!amount && !foreign) return null;
     // 카드·은행, 사람 이름, 카드와 계좌 번호
-    const who = whoOf(s);
+    const who = whoOf(s), veil = /(?:^|[\s\u0001\u0002])([가-힣]\*{1,3}[가-힣]?)(?=님|[\s\u0001\u0002(]|$)/.exec(s);      // 홍*동
     s = s.replace(/(^|[\s\u0001\u0002\])(\-])(?:[가-힣]{1,2}\*{1,3}[가-힣]{0,2}|[A-Za-z]\*{1,3}[A-Za-z]?)(?=님|[\s\u0001\u0002(]|$)\s*(?:님|고객님)?/g, `$1${CUT}`)
       .replace(/\(\s*[\d*]{3,8}\s*\)/g, CUT).replace(/\d{2,6}-[\d*]{2,6}-[\d*]{2,}(?:-[\d*]+)?/g, CUT).replace(/\d*\*[\d*\-]*\d[\d*\-]*|\d+\*+/g, CUT);
     if (who) {
@@ -143,19 +146,85 @@ const Quick = (() => {
       part.forEach(x => { if (x === DAY) after = true; else if (x !== CUT && x !== '\n') { const v = tidy(x); if (v) seen.push({ v, after }); } });
       name = ((seen.find(x => x.after) || seen[0] || {}).v) || '';
     }
-    return { amount, foreign, date: date || today, dated: !!date, kind: income ? 'income' : 'expense', cancel, name, who };
+    return { amount, foreign, date: date || today, dated: !!date, time: clock ? `${U.pad(+clock[1] + (pm ? 12 : 0))}:${clock[2]}` : '', kind: income ? 'income' : 'expense', cancel, name, mine: !!veil && new RegExp(`^${veil[1].replace(/\*/g, '[가-힣]')}$`).test(name), who, from: who ? `${who[0]}|${tail}` : `모양|${shape(raw)}`, label: who ? [who[0], tail].filter(Boolean).join(' ') : '' };
   }
-  // 문자를 여러 통 복사했으면 통마다 하나씩 돌려준다
-  function read(text, today = U.today()) {
-    return String(text || '').replace(/\r/g, '').slice(0, 6000).split(/\[[^\]\n]*발신\]/).map(x => x.trim()).filter(Boolean).map(x => readOne(x, today)).filter(Boolean);
+  // 문자를 여러 통 복사했으면 통마다 하나씩 돌려준다. '[Web발신]', 빈 줄, 은행 이름이나 날짜로 시작하는 줄에서 나눈다
+  const MONEY = /\d{1,3}(?:,\d{3})+|\d\s*원|₩\s*\d|(?:출금|입금|승인|결제|사용)\s*\d{3,}|(?:USD|JPY|EUR|CNY|GBP|VND|THB|TWD|HKD|AUD|CAD|SGD|PHP|CHF|\$)\s*\d|\d\s*(?:달러|엔|유로)/;
+  function split(text) {
+    const out = [], paid = x => MONEY.test(x.replace(/(?:누적|잔액|한도|가능)[^\d\n]{0,12}[\d,]+\s*원?/g, ''));
+    String(text || '').replace(/\r/g, '').slice(0, 60000).replace(/^\[[^\]\n]{1,30}\]\s*\[(?:오전|오후)\s*\d{1,2}:\d{2}\]\s*/gm, '\n\n')      // 컴퓨터 카카오톡에서 여러 통을 복사했을 때 붙는 머리말
+      .split(/\[[^\]\n]*발신\]/).forEach(part => {
+        const bits = []; let hold = '';
+        part.split(/\n[ \t]*\n/).forEach(x => { if (!x.trim()) return; hold = hold ? `${hold}\n${x}` : x; if (paid(hold)) { bits.push(hold); hold = ''; } });
+        if (hold) { if (bits.length) bits[bits.length - 1] += `\n${hold}`; else bits.push(hold); }
+        bits.forEach(bit => {
+          let cur = [];
+          bit.split('\n').forEach(l => { if (cur.length && /^\s*(?:\[[^\]]{2,14}\]|20\d{2}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}\s)/.test(l) && paid(cur.join('\n'))) { out.push(cur.join('\n')); cur = []; } cur.push(l); });
+          out.push(cur.join('\n'));
+        });
+      });
+    return out.map(x => x.trim()).filter(Boolean);
   }
+  const read = (text, today = U.today()) => split(text).map(x => readOne(x, today)).filter(Boolean);
+
+  /* ---------- 표 읽기 ----------
+     은행이나 카드사의 거래내역 표. 제목 줄(거래일시, 거래금액, 내용…)을 찾아 어느 칸이 무엇인지 알아낸다 */
+  const HEAD = {
+    date: /^(?:거래|이용|승인|매출|결제)?(?:일시|일자|날짜)|^(?:거래|이용|승인|매출|사용)일$|^날짜/, time: /^(?:거래|이용|승인)?시간$|^시각$/,
+    out: /출금|찾으신|지급금액|보낸금액|나간/, inn: /입금|맡기신|받은금액|들어온/, amt: /^(?:국내|총)?(?:거래|이용|승인|결제|매출|사용|청구)?금액/,
+    dir: /^(?:입출금)?(?:구분|유형)$|^입출금$|^거래유형$/, state: /상태|취소|승인구분|매입구분/, skip: /잔액|누적|수수료|한도|환율|포인트|할인/,
+  };
+  const NAME = [/가맹점|사용처|이용처|이용하신곳|상호/, /^내용$|기재내용|거래내용/, /받는분|보낸분|보내는분|의뢰인|수취인|거래처|^상대(?:방|명|예금주)/, /^적요$/, /^거래기록사항$|통장표시/, /^거래구분$|^거래유형$|^구분$/];
+  const PLAIN = /^(?:체크카드|신용카드|체크카드결제|카드결제|일반결제|일반이체|일반입금|타행이체|당행이체|타행|당행|대체|인터넷|인터넷뱅킹|모바일|모바일뱅킹|스마트폰|스마트뱅킹|폰뱅킹|전자금융|오픈뱅킹|펌뱅킹|자동이체|이체|이체입금|입금|출금|현금|atm|cd|cms|fb|fbs|기타|일시불|승인)$/i;      // 가게 이름이 아니라 거래 방법
+  const cellDay = v => {
+    const s = String(v == null ? '' : v).trim(); let m;
+    if ((m = /^(20\d{2})[.\-/년]\s*(\d{1,2})[.\-/월]\s*(\d{1,2})/.exec(s)) || (m = /^(20\d{2})(\d{2})(\d{2})(?!\d)/.exec(s))) return realDay(+m[1], +m[2], +m[3]);
+    if (/^\d{5}(?:\.\d+)?$/.test(s) && +s > 36526 && +s < 73050) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5); return `${d.getUTCFullYear()}-${U.pad(d.getUTCMonth() + 1)}-${U.pad(d.getUTCDate())}`; }      // 엑셀이 날짜를 세는 숫자
+    return null;
+  };
+  const cellTime = v => { const s = String(v == null ? '' : v), m = /(\d{1,2}):(\d{2})/.exec(s); if (m) return `${U.pad(+m[1] + (/오후/.test(s) && +m[1] < 12 ? 12 : 0))}:${m[2]}`; if (/^\d{5}\.\d+$/.test(s)) { const n = Math.round((+s % 1) * 1440); return `${U.pad(Math.floor(n / 60) % 24)}:${U.pad(n % 60)}`; } return ''; };
+  const cellNum = v => { const s = String(v == null ? '' : v).replace(/[\s,원₩\\]/g, '').replace(/^\((.+)\)$/, '-$1').replace(/^[−–△▲]/, '-'); return /^[+-]?\d+(?:\.\d+)?$/.test(s) ? +s : null; };
+  // 글을 칸으로 나눈다: 표에서 복사하면 탭, CSV 파일이면 쉼표
+  function cells(text) {
+    const lines = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+    if (/\t/.test(lines)) return lines.split('\n').map(l => l.split('\t').map(x => x.trim().replace(/^"([\s\S]*)"$/, '$1')));
+    const rows = [[]]; let cur = '', q = false;
+    for (let i = 0; i < lines.length; i++) { const c = lines[i]; if (q) { if (c === '"') { if (lines[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"' && !cur.trim()) { q = true; cur = ''; } else if (c === ',') { rows[rows.length - 1].push(cur.trim()); cur = ''; } else if (c === '\n') { rows[rows.length - 1].push(cur.trim()); cur = ''; rows.push([]); } else cur += c; }
+    rows[rows.length - 1].push(cur.trim()); return rows;
+  }
+  function table(rows, hint = '') {
+    if (!Array.isArray(rows)) rows = cells(rows);
+    const flat = v => String(v == null ? '' : v).replace(/\s|\(원\)|\([^)]*\)/g, ''); let at = -1, col = null;
+    for (let i = 0; i < Math.min(rows.length, 60) && at < 0; i++) {
+      const h = rows[i].map(flat), find = (re, not) => h.findIndex(x => x && re.test(x) && !HEAD.skip.test(x) && !(not && not.test(x)));
+      const c = { date: find(HEAD.date), time: find(HEAD.time), out: find(HEAD.out, /구분|일시|일자/), inn: find(HEAD.inn, /구분|일시|일자|출금/), amt: find(HEAD.amt), dir: find(HEAD.dir), state: find(HEAD.state) };
+      if (c.date >= 0 && (c.amt >= 0 || c.out >= 0 || c.inn >= 0)) { at = i; col = { ...c, card: h.some(x => /가맹점|이용하신곳|승인번호|할부/.test(x)), names: NAME.map(re => h.findIndex(x => re.test(x))).filter((x, k, a) => x >= 0 && x !== c.date && a.indexOf(x) === k), head: h.join('|') }; }
+    }
+    if (at < 0) return null;
+    const top = `${hint}\n${rows.slice(0, at).map(r => r.join(' ')).join('\n')}`.replace(/거래내역|이용내역|입출금|_/g, ' '), who = whoOf(` ${top} `) || WHO.find(w => new RegExp(w[0].replace('뱅크', '\\s*뱅크'), 'i').test(top)) || null, no = /[\d*]{2,6}-[\d*]{2,6}-[\d*\-]*\d{3,}|\d{10,14}/.exec(top), tail = no ? no[0].replace(/\D/g, '').slice(-4) : '';
+    const owner = (/(?:성명|예금주|고객명|이름)\s*[:：]?\s*([가-힣]{2,5})/.exec(top) || [])[1];
+    const body = rows.slice(at + 1), val = (r, k) => (k >= 0 ? r[k] : ''), minus = col.amt >= 0 && body.some(r => (cellNum(val(r, col.amt)) || 0) < 0), list = [];
+    body.forEach(r => {
+      const date = cellDay(val(r, col.date)); if (!date) return;
+      const o = Math.abs(cellNum(val(r, col.out)) || 0), n = Math.abs(cellNum(val(r, col.inn)) || 0), a = cellNum(val(r, col.amt)) || 0, d = String(val(r, col.dir) || ''); let amount = 0, kind = 'expense', cancel = /취소/.test(String(val(r, col.state) || '') + d);
+      if (o || n) { amount = o || n; kind = o ? 'expense' : 'income'; }
+      else if (a) { amount = Math.abs(a); if (col.card) cancel = cancel || a < 0; else if (/출금|지급|결제|보낸|이체출|사용/.test(d)) kind = 'expense'; else if (/입금|받은|이자/.test(d)) kind = 'income'; else kind = minus ? (a < 0 ? 'expense' : 'income') : 'expense'; if (!col.card && a < 0) kind = 'expense'; }
+      if (!amount) return;
+      const said = col.names.map(k => String(r[k] == null ? '' : r[k]).replace(/\s+/g, ' ').trim()).filter(x => x && x !== '-' && cellNum(x) === null && !cellDay(x)), name = said.find(x => !PLAIN.test(x.replace(/\s/g, ''))) || said[0] || '';
+      list.push({ amount, foreign: null, date, dated: true, time: cellTime(val(r, col.time)) || cellTime(val(r, col.date)), kind, cancel, name: name.replace(/\(주\)|㈜|주식회사/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30), mine: !!owner && name === owner, who, from: who && tail ? `${who[0]}|${tail}` : `표|${who ? who[0] : ''}|${tail}|${col.head.slice(0, 40)}`, label: [who ? who[0] : '', tail].filter(Boolean).join(' ') });
+    });
+    return list.length ? list : null;
+  }
+  // 붙여 넣은 글이 표이면 표로, 아니면 문자로 읽는다
+  const any = (text, today) => (/\t|^[^\n]*(?:일시|일자|날짜|거래일|이용일)[^\n]*,/m.test(String(text || '')) && table(text)) || read(text, today);
+
   // 금액 칸이나 메모 칸에 붙여 넣은 글이 문자인지
-  const looks = s => String(s || '').length >= 14 && /승인|출금|입금|결제|사용|취소|체크카드|발신\]/.test(s) && /\d{1,3}(?:,\d{3})+|\d\s*(?:원|엔|달러|유로)|₩|\$|(?:USD|JPY|EUR|CNY|GBP|VND|THB|TWD|HKD|AUD|CAD|SGD|PHP|CHF)/.test(s);
+  const looks = s => String(s || '').length >= 14 && ((/승인|출금|입금|결제|사용|취소|체크카드|발신\]/.test(s) && MONEY.test(s)) || (/\t/.test(s) && !!table(s)));
   // 문자에 적힌 카드·은행과 이름이 맞는 계좌. 승인 문자는 카드 계좌를, 입출금 문자는 통장을 먼저 본다
   function account(r, accts) {
     if (!r || !r.who) return null;
     const hit = accts.filter(a => { const n = norm(a.name); return r.who.some(w => n.includes(norm(w))); }); if (!hit.length) return null;
     return (hit.find(a => (r.foreign && !r.amount ? a.currency === r.foreign.cur : a.currency === 'KRW')) || hit[0]).id;
   }
-  return { names, learn, guess, read, looks, account, norm };
+  return { names, learn, guess, read, table, any, looks, account, norm };
 })();

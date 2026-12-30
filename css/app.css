@@ -165,6 +165,11 @@ details.more{margin-top:18px}summary{cursor:pointer;min-height:52px;display:flex
 #fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + var(--safe-b));z-index:19;min-height:52px;padding:0 22px 0 17px;border-radius:26px;background-color:var(--m1);background-position:0 -190px;box-shadow:0 0 0 3px #fff,0 5px 16px rgba(74,50,24,.28);gap:6px;white-space:nowrap}
 #fab[hidden]{display:none}#app.fab #view>.blk:last-child{padding-bottom:96px}
 
+/* 한꺼번에 넣기: 앞의 네모로 넣을지 말지, 줄을 누르면 고치기 */
+.pick{display:flex;align-items:stretch;gap:2px;margin-left:-10px}.pick .tx{flex:1 1 auto;min-width:0}.pick.off .t,.pick.off .a{opacity:.62}.pick.off .a{text-decoration:line-through}
+.ck{flex:none;width:46px;min-height:52px;display:flex;align-items:center;justify-content:center}.ck i{width:26px;height:26px;border-radius:8px;border:2px solid var(--m2);display:flex;align-items:center;justify-content:center;color:transparent}.ck.on i{background:var(--ink);border-color:var(--ink);color:#fff}
+.pickall>.lnk{flex:none;margin-left:16px}.pickall{font-size:.9375rem;color:var(--dim);padding-bottom:12px;line-height:1.5}
+
 /* 아래 메뉴 */
 #tabbar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:calc(74px + var(--safe-b));padding:5px 6px var(--safe-b);background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:20}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.875rem;color:var(--dim);height:62px}.tab span{width:52px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}

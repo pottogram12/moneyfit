@@ -35,12 +35,12 @@ function txForm(opt = {}) {
   const catsOf = type => S.categories.filter(c => c.type === type && c.id !== 'i_refund').map((c, i) => ({ c, i })).sort((a, b) => (uses[b.c.id] || 0) - (uses[a.c.id] || 0) || a.i - b.i).map(x => x.c);
 
   let kind = t ? (t.kind === 'refund' ? 'income' : t.kind) : opt.kind || 'expense', cat = t ? t.categoryId : null, picked = !!t, all = false;
-  let chip = '', sums = [], auto = false, guessed = false, queue = [], savedAt = -1e9;       // 고른 이름, 그 이름으로 자주 적은 금액, 금액을 이름에서 채웠는지, 남은 문자, 이어서 저장한 때
+  let chip = '', sums = [], auto = false, guessed = false, savedAt = -1e9;       // 고른 이름, 그 이름으로 자주 적은 금액, 금액을 이름에서 채웠는지, 이어서 저장한 때
   let back = !!t && (t.kind === 'refund' || (t.kind === 'income' && t.categoryId === 'i_refund')), take = !t || t.kind === 'refund';       // 환급인지, 지출에서 뺄지
   const html = `<div class="rec"><div class="wood top">
       <div class="bar1"><div><button class="ib" data-close aria-label="닫기">${Icon.svg('left', 24, 2.4)}</button><h1 style="text-align:left"><small id="f_year"></small><span id="f_day"></span></h1></div>${dateLink('f_date', t ? t.date : opt.date || U.today(), '날짜 변경')}</div></div>
     <div class="blk"><div class="seg" role="group" id="f_kind">${[['expense', '지출'], ['income', '수입'], ['transfer', '이체']].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('')}</div>
-      <div class="amt"><div class="between"><label for="f_amt" id="f_label"></label><span class="hint num" id="f_hint"></span>${t ? '' : '<button class="lnk" id="f_sms">카드 문자 붙여넣기</button>'}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" placeholder="0" value="${t ? U.maskNumber(String(t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
+      <div class="amt"><div class="between"><label for="f_amt" id="f_label"></label><span class="hint num" id="f_hint"></span>${t ? '' : '<button class="lnk" id="f_sms">문자 붙여넣기</button>'}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" placeholder="0" value="${t ? U.maskNumber(String(t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
         <div id="f_freq" role="group" aria-label="자주 적는 이름"></div><div id="f_quick"></div></div></div>
     <div class="blk recb">
       <div class="field" style="margin-top:0"><label for="f_memo">메모</label><input id="f_memo" autocomplete="off" enterkeyhint="done" placeholder="점심 김밥" value="${t ? esc(t.memo) : ''}"></div>
@@ -153,45 +153,17 @@ function txForm(opt = {}) {
     bindAmount(amt, { on: () => { auto = false; paintAmt(); if (kind === 'income' && back) paintBack(); } }); bindAmount(toAmt); bindDate(date, paint);
     acct.onchange = () => { fillTo(to.value); paintAmt(); }; to.onchange = paintAmt;
 
-    /* 카드·은행 문자로 채우기 */
-    function useSms(list) {
-      const live = list.filter(r => !r.cancel), r = live[0]; auto = false; chip = ''; sums = [];
-      if (!r) {                                    // 취소 문자만 있을 때: 적어 둔 결제를 찾아 연다
-        const c = list[0], n = Quick.norm(c.name), hit = recent.find(x => x.kind === 'expense' && x.amount === c.amount && x.date >= U.addDays(U.today(), -120) && (!n || !x.memo || n.includes(Quick.norm(x.memo)) || Quick.norm(x.memo).includes(n)));
-        if (hit) { closeSheets(); openTx(hit.id); toast('취소된 결제예요. 맞으면 이 기록을 지워 주세요'); } else toast('취소 문자예요. 적어 둔 기록이 있으면 고치거나 지워 주세요');
-        return;
-      }
-      queue = live.slice(1); kind = r.kind; all = back = picked = guessed = false; date.value = r.date;
-      let id = Quick.account(r, open) || lastAcct(kind); if (r.amount && curOf(id) !== 'KRW') id = (open.find(a => a.currency === 'KRW') || { id }).id;
-      acct.innerHTML = accountsFor(id); const cur = curOf(id), f = !r.amount && r.foreign, a = f && Store.rate(f.cur), b = f && Store.rate(cur);
-      const v = r.amount || (f.cur === cur ? f.amount : a && b ? +(f.amount * a / b).toFixed(CURRENCIES[cur].digits) : 0);
-      amt.value = v ? U.maskNumber(String(v), true) : ''; memo.value = r.name; paint(); if (r.name) byName();
-      const twin = S.txs.some(x => x.date === r.date && x.kind === kind && x.amount === v && (!r.name || !x.memo || Quick.norm(x.memo) === Quick.norm(r.name)));
-      toast(!v ? '해외 결제예요. 청구된 원화 금액을 적어 주세요' : f && f.cur !== cur ? '적어 둔 환율로 어림한 금액이에요. 청구 금액으로 고쳐 주세요' : twin ? '같은 날 같은 금액이 이미 있어요. 두 번 적는 건 아닌지 봐 주세요' : queue.length ? `문자 ${queue.length + 1}통 중 첫 번째예요. ‘저장하고 하나 더’를 누르면 다음 문자가 채워져요` : '문자에서 채웠어요. 맞는지 보고 저장해 주세요');
-      if (v) document.activeElement.blur(); else amt.focus();
-    }
-    function smsSheet(msg) {
-      openSheet('카드 문자 붙여넣기', `<p class="dim" style="margin:2px 0 14px">${msg}</p><textarea id="sms_t" rows="6" aria-label="문자 내용" placeholder="[Web발신]&#10;OO카드 승인&#10;12,500원 일시불&#10;12/30 08:59&#10;가게 이름"></textarea><p class="hint">이 휴대폰 안에서만 읽고, 문자 내용은 저장하지 않아요.</p><div class="foot"><button class="btn cta wood" data-x="fill">채우기</button></div>`, b => {
-        const x = b.querySelector('#sms_t'), go = say => { const list = Quick.read(x.value); if (list.length) { closeSheet(); useSms(list); } else if (say) toast(x.value.trim() ? '금액을 찾지 못했어요. 문자를 통째로 복사해 주세요' : '문자를 붙여 넣어 주세요'); };
-        x.onpaste = () => setTimeout(go, 0); b.querySelector('[data-x="fill"]').onclick = () => go(true); x.focus();
-      });
-    }
-    if (q('#f_sms')) q('#f_sms').onclick = async () => {
-      let text = ''; try { text = await navigator.clipboard.readText(); } catch (e) { if (box.isConnected) smsSheet('카드나 은행 문자를 복사한 뒤 아래 칸에 붙여 넣어 주세요.'); return; }
-      if (!box.isConnected) return;               // 허락을 묻는 동안 창을 닫았다
-      const list = Quick.looks(text) ? Quick.read(text) : []; if (list.length) useSms(list); else smsSheet('복사해 둔 문자가 없어요. 카드나 은행 문자를 복사한 뒤 아래 칸에 붙여 넣어 주세요.');
-    };
-    // 금액이나 메모 칸에 문자를 바로 붙여 넣어도 알아본다
-    if (!t) [amt, memo].forEach(x => { x.onpaste = e => { const s = e.clipboardData ? e.clipboardData.getData('text') : '', list = Quick.looks(s) ? Quick.read(s) : []; if (list.length) { e.preventDefault(); useSms(list); } }; });
+    // 카드·은행 문자는 확인 화면에서 읽는다 (paste.js). 금액이나 메모 칸에 바로 붙여 넣어도 알아본다
+    if (!t) { q('#f_sms').onclick = pasteNow; [amt, memo].forEach(x => { x.onpaste = e => { const s = e.clipboardData ? e.clipboardData.getData('text') : '', list = Quick.looks(s) ? Quick.any(s) : []; if (list.length) { e.preventDefault(); reviewSheet(list); } }; }); }
 
     // 저장하고 하나 더: 창을 닫지 않고 날짜, 종류, 계좌를 그대로 둔 채 금액부터 다시 적는다
     function again(p) {
       S = Store.get(); if (App.tab === 'cal' && !App.pages.length) App.sel = p.date; load(); savedAt = performance.now();
       amt.value = memo.value = toAmt.value = chip = backTx = ''; cat = backMonth = backCat = null; sums = []; picked = all = back = auto = guessed = false; take = true;
       paint(); if (q('#f_asset')) q('#f_asset').value = opt.asset || '';
-      const next = queue.length ? queue : null; if (!next) { amt.focus(); (box.closest('.sp') || box).scrollTop = 0; }
+      amt.focus(); (box.closest('.sp') || box).scrollTop = 0;
       const what = p.memo || (p.categoryId ? catName(Store.category(p.categoryId)) : '이체');
-      Store.flush().then(() => { render(); if (next) useSms(next); else toast(`${what} ${hidden() ? '•••••' : p.currency === 'KRW' ? U.won(p.amount) : U.fx(p.amount, p.currency)} 저장했어요`); }, () => { closeSheets(); render(); saveErrorSheet(); });
+      Store.flush().then(() => { render(); toast(`${what} ${hidden() ? '•••••' : p.currency === 'KRW' ? U.won(p.amount) : U.fx(p.amount, p.currency)} 저장했어요`); }, () => { closeSheets(); render(); saveErrorSheet(); });
     }
     if (q('[data-x="more"]')) { q('[data-x="more"]').onmousedown = e => e.preventDefault(); q('[data-x="more"]').onclick = () => save(true); }
     q('[data-x="save"]').onclick = () => save(false);
@@ -704,7 +676,7 @@ PAGES.help = () => {
   const q = (t, a, open) => `<details class="qa" ${open ? 'open' : ''}><summary>${t}</summary><p>${a}</p></details>`;
   return `${subTop('도움말')}<div class="blk">
     ${q('홈 화면에 앱처럼 두려면?', `<b>아이폰</b>은 사파리에서 열고 공유 버튼을 누른 뒤 ‘홈 화면에 추가’를 골라 주세요.<br><b>안드로이드</b>는 크롬 오른쪽 위 메뉴에서 ‘홈 화면에 추가’를 골라 주세요. 인터넷이 끊겨도 열려요.${S.txs.length && inSafari() ? '<br><b>사파리에서 쓰던 기록은 홈 화면 앱으로 저절로 옮겨지지 않아요.</b> 먼저 백업 파일을 저장하고, 홈 화면에서 연 앱에서 불러와 주세요.' : ''}`, inSafari())}
-    ${q('빨리 적는 방법이 있나요?', '금액 아래에 있는 이름을 누르면 메모와 카테고리와 계좌가 채워져서 금액만 적으면 돼요. 두 번 이상 적은 이름부터 보여요.<br>카드나 은행 문자는 복사한 뒤 ‘카드 문자 붙여넣기’를 누르면 금액과 가게와 날짜가 채워져요. 문자는 휴대폰 안에서만 읽고 저장하지 않아요.<br>여러 건을 적을 때는 ‘저장하고 하나 더’를 눌러 주세요.')}
+    ${q('빨리 적는 방법이 있나요?', '한 건을 적을 때는 금액 아래의 이름을 누르고 금액만 적는 것이 가장 빨라요. 이어서 적으려면 ‘저장하고 하나 더’를 눌러 주세요.<br>안드로이드에서는 홈 화면의 머니핏 그림을 길게 누르면 ‘지출 적기’로 바로 들어올 수 있어요.<br>며칠 치를 빠뜨렸을 때는 전체 메뉴의 ‘은행 내역 가져오기’에서 은행 앱의 거래내역 파일을 고르면, 이미 적은 것은 빼고 한꺼번에 적어요.')}
     ${q('카드로 쓴 돈은 어떻게 적나요?', '계좌 종류에서 ‘카드 대금·빚’을 하나 만들고, 카드로 쓴 지출의 출금 계좌로 골라 주세요. 카드 대금이 빠져나간 날에는 통장에서 카드로 ‘이체’를 적으면 두 번 빠지지 않아요.')}
     ${q('교통비 환급은 어떻게 적나요?', '수입에서 ‘환급’을 고르고 돈을 쓴 달을 정해 주세요. 통장에는 받은 날 들어오고, 지출은 돈을 쓴 달에서 줄어요.')}
     ${q('주식은 매일 적어야 하나요?', '아니요. 가끔 자산에서 ‘평가금액 갱신’을 누르고 증권사 앱에 보이는 금액만 적어 주세요. 주식을 사려고 보낸 돈은 ‘이체’로 적어요.')}

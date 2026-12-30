@@ -1,4 +1,4 @@
-"""빨리 적기 화면 테스트: 어디서나 기록, 저장하고 하나 더, 이름만 고르기, 카드 문자, 가게 이름으로 카테고리.
+"""빨리 적기 화면 테스트: 어디서나 기록, 저장하고 하나 더, 이름만 고르기, 가게 이름으로 카테고리.
 사용법: python3 tests/quick.py <폴더>"""
 import sys, os, json, threading, http.server, functools
 from playwright.sync_api import sync_playwright
@@ -10,7 +10,6 @@ def check(n,v,x=None):
     if v: ok+=1
     else: bad+=1; print('실패',n,x,flush=True)
 AC="const a=Store.addAccount({name:'통장',opening:1000000}),b=Store.addAccount({name:'신한카드',type:'debt',opening:0})"
-SMS='[Web발신]\n신한카드(1234)승인 홍*동 6,500원(일시불)03/08 14:30 스타벅스강남점 누적1,234,567원'
 with sync_playwright() as pw:
     br=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
     def ctx(day='2027-03-10',w=360,h=780,clip=True):
@@ -62,24 +61,6 @@ with sync_playwright() as pw:
     p.click('#fab'); p.click('#f_kind [data-k="income"]'); p.keyboard.type('5000'); p.click('[data-c="__back"]'); p.click('[data-x="more"]'); p.wait_for_timeout(200); check('환급을 저장한 뒤에는 환급이 풀림',p.locator('#f_backbox').is_hidden() and p.evaluate("()=>S.txs[S.txs.length-1].kind")=='refund'); p.evaluate("()=>closeSheets()")
     setup(p,AC+";const s=Store.addAccount({name:'주식',type:'invest',opening:0});Store.addTx({kind:'transfer',accountId:a.id,toAccountId:s.id,amount:100000,date:'2027-03-01'});Store.addTx({kind:'valuation',accountId:s.id,amount:500000,date:'2027-03-10'})"); p.click('#fab'); p.click('#f_kind [data-k="transfer"]'); p.keyboard.type('200000'); p.select_option('#f_acct',label='통장'); p.select_option('#f_to',label='주식'); p.click('[data-x="more"]'); p.wait_for_timeout(150); r=box(p).inner_text(); box(p).locator('[data-x="y"]').click(); p.wait_for_timeout(200); check('평가금액을 물은 뒤에도 이어서 적기','이미 평가금액에' in r and p.locator('.rec').count()==1 and p.locator('.sheet').count()==1 and n(p)==3 and p.evaluate("()=>Object.values(Store.balances())[2].bal")==500000,(r[:40],n(p)))
     c.close()
-
-    # ---- 카드 문자
-    c,p=ctx(); setup(p,AC); put=lambda s:p.evaluate("s=>navigator.clipboard.writeText(s)",s)
-    put(SMS); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); r=[p.input_value('#f_amt'),p.input_value('#f_memo'),p.input_value('#f_date'),on(p),p.evaluate("()=>document.querySelector('#f_acct').selectedOptions[0].text"),p.inner_text('#f_day')]; check('복사해 둔 문자를 한 번에 채움',r==['6,500','스타벅스강남점','2027-03-08','카페·간식','신한카드','3월 8일 월요일'],r)
-    p.click('[data-x="save"]'); p.wait_for_timeout(250); check('문자로 채운 기록 저장',last(p)==['expense',6500,'스타벅스강남점','c_cafe','신한카드','2027-03-08'],last(p)); check('문자 내용은 저장하지 않음',not p.evaluate("()=>/누적|승인|1234|홍/.test(Store.exportJSON())"))
-    p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); check('같은 문자를 또 붙이면 알려 줌','이미 있어요' in toast(p),toast(p)); p.evaluate("()=>closeSheets()")
-    put('[Web발신]\n신한카드(1234)승인취소 홍*동 6,500원 03/09 10:00 스타벅스강남점'); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(250); r=[p.input_value('#f_amt'),p.locator('[data-x="del"]').count(),'취소된 결제' in toast(p),p.locator('.sheet').count()]; check('취소 문자는 적어 둔 기록을 열어 줌',r==['6,500',1,True,1],r); p.evaluate("()=>closeSheets()")
-    put('[Web발신]\n신한카드(1234)승인취소 홍*동 99,000원 03/09 10:00 구름상점'); k=n(p); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(250); check('없는 결제의 취소는 알리기만',p.input_value('#f_amt')=='' and '취소 문자' in toast(p)); p.evaluate("()=>closeSheets()")
-    put(SMS.replace('6,500','1,100')+'\n'+SMS.replace('6,500','2,200')+'\n'+SMS.replace('6,500','3,300')); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); r=[p.input_value('#f_amt'),'3통' in toast(p)]; p.click('[data-x="more"]'); p.wait_for_timeout(250); r.append(p.input_value('#f_amt')); p.click('[data-x="more"]'); p.wait_for_timeout(250); r.append(p.input_value('#f_amt')); p.click('[data-x="more"]'); p.wait_for_timeout(250); r+=[p.input_value('#f_amt'),n(p)-k]; check('여러 통이면 하나 더로 이어서 채움',r==['1,100',True,'2,200','3,300','',3],r); p.evaluate("()=>closeSheets()")
-    put('[Web발신]\n신한03/10 09:00\n110-***-123456\n입금 2,850,000\n잔액 4,234,567\n구름상사급여'); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); r=[p.inner_text('#f_kind .on'),p.input_value('#f_amt'),on(p)]; check('입금 문자는 수입으로',r==['수입','2,850,000','급여'],r); p.evaluate("()=>closeSheets()")
-    put('[Web발신]\n신한체크해외승인 홍*동 USD 12.34 03/09 10:11 NETFLIX.COM'); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); r=[p.input_value('#f_amt'),p.input_value('#f_memo'),on(p),'해외' in toast(p) or '환율' in toast(p)]; check('해외 결제',r[1:]==['NETFLIX.COM','문화·여가',True],(r,toast(p))); p.evaluate("()=>closeSheets()")
-    put('내일 만나요'); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); check('문자가 아니면 붙여넣는 칸을 엶',p.locator('#sms_t').count()==1); p.click('[data-x="fill"]'); a=toast(p); p.fill('#sms_t','아무 말'); p.click('[data-x="fill"]'); check('빈 칸과 엉뚱한 글을 알려 줌','붙여 넣어' in a and '금액을 찾지 못' in toast(p),(a,toast(p)))
-    put(SMS.replace('6,500','8,800')); p.fill('#sms_t',''); p.focus('#sms_t'); p.keyboard.press('Control+v'); p.wait_for_timeout(250); check('칸에 붙이면 바로 채움',p.locator('#sms_t').count()==0 and p.input_value('#f_amt')=='8,800',p.locator('.sheet').count()); p.evaluate("()=>closeSheets()")
-    for f in ('#f_amt','#f_memo'):
-        p.click('#fab'); p.focus(f); p.keyboard.press('Control+v'); p.wait_for_timeout(200); check('금액·메모 칸에 바로 붙여도 알아봄 '+f,[p.input_value('#f_amt'),p.input_value('#f_memo')]==['8,800','스타벅스강남점']); p.evaluate("()=>closeSheets()")
-    put('점심 김밥 12개'); p.click('#fab'); p.focus('#f_memo'); p.keyboard.press('Control+v'); check('보통 글은 그대로 붙음',p.input_value('#f_memo')=='점심 김밥 12개'); p.evaluate("()=>closeSheets()"); c.close()
-    c,p=ctx(clip=False); setup(p,AC); p.evaluate("()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})"); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(200); p.fill('#sms_t',SMS); p.click('[data-x="fill"]'); p.wait_for_timeout(150); check('붙여넣기를 막은 휴대폰에서도 손으로 붙여 채움',p.input_value('#f_amt')=='6,500' and p.locator('.sheet').count()==1); p.evaluate("()=>closeSheets()")
-    setup(p,"const a=Store.addAccount({name:'달러 통장',currency:'USD',opening:100}),b=Store.addAccount({name:'통장',opening:1000});Store.addTx({date:'2027-03-01',accountId:a.id,amount:3,currency:'USD',categoryId:'c_food'})"); p.evaluate("()=>Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>'[Web발신]\\n현대카드 M 승인 홍*동 15,000원 일시불 이마트'},configurable:true})"); p.click('#fab'); p.click('#f_sms'); p.wait_for_timeout(150); check('원화 결제를 외화 계좌에 적지 않음',p.evaluate("()=>document.querySelector('#f_acct').selectedOptions[0].text")=='통장'); p.evaluate("()=>closeSheets()"); c.close()
 
     # ---- 자판이 올라온 높이에서 (자판이 화면을 밀어 올리게 되어 있음)
     check('자판이 올라오면 화면이 줄어들게 함','interactive-widget=resizes-content' in open(os.path.join(D,'index.html')).read())

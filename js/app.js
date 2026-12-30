@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.4.1';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -433,6 +433,7 @@ PAGES.menu = () => {
       ${nav('rates', '', '환율', used.join(', '), 'fx')}</div>
     <div class="blk">
       ${nav('page', 'data-v="backup"', '백업·복원', since, 'save')}
+      ${nav('page', 'data-v="inbox"', '은행 내역 가져오기', '', 'bank')}
       ${nav('export', '', '엑셀로 내보내기', '', 'sheet')}</div>
     <div class="blk">
       ${nav('page', 'data-v="settings"', '설정', '', 'fix')}
@@ -534,7 +535,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { wa
 window.addEventListener('focus', () => { wake(); Store.sync(); });
 setInterval(wake, 60000);
 window.addEventListener('DOMContentLoaded', () => Store.load().then(() => {
-  boot(); if (multi()) Store.refreshOthers().then(tendOthers, () => {});
+  boot(); shortcut(); if (multi()) Store.refreshOthers().then(tendOthers, () => {});
   const n = Store.takeNotice();
   if (n === 'broken') toast('저장된 기록을 읽지 못했어요. 백업 파일을 불러와 주세요');
   if (n === 'bak') toast('보관해 둔 이전 기록을 불러왔어요');
