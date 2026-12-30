@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     p.evaluate("()=>{closeSheets();txForm()}"); p.fill('#f_memo','스타벅스 강남'); r=[on(p),p.inner_text('#f_sug')]; check('처음 보는 가게도 카테고리를 고르고 알려 줌',r==['카페·간식','카테고리를 카페·간식으로 골랐어요.'],r)
     p.fill('#f_memo','김밥천국 판교점'); check('전에 적은 대로가 먼저',on(p)=='경조사·선물',on(p)); p.fill('#f_memo','구름상점'); check('모르는 이름이면 처음 카테고리로',p.inner_text('#f_sug')=='' and on(p)!='경조사·선물',on(p))
     p.click('#f_cats button >> text=문화·여가'); p.fill('#f_memo','스타벅스'); check('손으로 고른 카테고리는 바꾸지 않음',on(p)=='문화·여가',on(p))
-    p.click('#f_kind [data-k="income"]'); p.evaluate("()=>{closeSheets();txForm({kind:'income'})}"); p.fill('#f_memo','3월 급여'); check('수입 이름',on(p)=='급여',on(p)); p.evaluate("()=>closeSheets()")
+    p.evaluate("()=>{closeSheets();txForm()}"); p.click('#f_freq .chip >> text=이마트'); p.fill('#f_memo','약국'); r=[on(p)]; p.fill('#f_memo','3월 급여'); p.click('#f_kind [data-k="income"]'); r.append(on(p)); check('이름을 고른 뒤 메모나 종류를 바꾸면 카테고리도 다시 고름',r==['의료·건강','급여'],r); p.evaluate("()=>{closeSheets();txForm({kind:'income'})}"); p.fill('#f_memo','3월 급여'); check('수입 이름',on(p)=='급여',on(p)); p.evaluate("()=>closeSheets()")
     p.evaluate("()=>openTx(S.txs[0].id)"); p.wait_for_timeout(150); r=[p.locator('#f_freq .chip').count(),p.locator('[data-x="more"]').count(),p.locator('#f_sms').count()]; p.fill('#f_memo','스타벅스'); r.append(on(p)); check('고칠 때는 이름 목록이 없고 카테고리를 멋대로 바꾸지 않음',r==[0,0,0,'생활용품'],r); p.evaluate("()=>closeSheets()")
     p.evaluate("()=>{S.settings.hideAmounts=true;render()}"); p.click('#fab'); check('금액 가리기: 이름 옆 금액도 가림','1,500' not in p.inner_text('#f_freq')); p.evaluate("()=>{closeSheets();S.settings.hideAmounts=false;render()}")
 

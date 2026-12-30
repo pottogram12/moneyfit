@@ -96,7 +96,7 @@ function txForm(opt = {}) {
       at.innerHTML = `<div class="freq">${list.map((x, i) => `<button class="chip ${chip && x.name === chip ? 'on' : ''}" data-i="${i}"><span class="ellip">${esc(x.name || catName(Store.category(x.categoryId)))}</span>${x.amount ? `<b class="num">${hidden() ? '•••••' : x.currency === 'KRW' ? U.won(x.amount) : U.fx(x.amount, x.currency)}</b>` : ''}</button>`).join('')}</div>`; if (was) at.firstChild.scrollLeft = was;
       at.onmousedown = e => e.preventDefault();
       U.$$('[data-i]', at).forEach(b => { b.onclick = () => {
-        const x = list[+b.dataset.i], a = Store.account(x.accountId); memo.value = chip = x.name; sums = x.amount || hidden() ? [] : x.amounts; cat = x.categoryId; picked = true; back = guessed = false;
+        const x = list[+b.dataset.i], a = Store.account(x.accountId); memo.value = chip = x.name; sums = x.amount || hidden() ? [] : x.amounts; cat = x.categoryId; picked = !x.name; back = guessed = false;       // 고른 뒤 메모를 고치면 카테고리도 다시 본다
         if (a && !a.archived) acct.value = x.accountId;
         if (kind === 'transfer') fillTo(x.toAccountId);
         // 늘 같은 금액으로 적는 이름이면 금액도 채운다. 손으로 친 금액은 바꾸지 않는다
@@ -133,7 +133,7 @@ function txForm(opt = {}) {
       paintCats(); paintAmt(); paintFreq();
     }
     q('#f_kind').onmousedown = e => e.preventDefault();       // 종류를 바꿔도 금액 칸의 커서와 자판이 그대로 있게
-    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; all = false; sums = []; if (!t) { acct.innerHTML = accountsFor(lastAcct(kind)); fillTo((recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId); } paint(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
+    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; all = false; sums = []; if (!t) { acct.innerHTML = accountsFor(lastAcct(kind)); fillTo((recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId); picked = false; } paint(); if (!t && memo.value.trim() && kind !== 'transfer' && !back) byName(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
     q('#f_quick').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { auto = false; amt.value = U.comma(U.unmask(amt.value) + +b.dataset.v); paintAmt(); return; } const s = e.target.closest('[data-s]'); if (s) { auto = true; amt.value = U.maskNumber(s.dataset.s, true); paintAmt(); } };
     q('#f_quick').onmousedown = e => e.preventDefault();
     q('#f_cats').onclick = e => {
