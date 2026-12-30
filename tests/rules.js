@@ -1,7 +1,7 @@
 // 2.0에서 새로 생긴 규칙만 하나씩 확인한다: 첫 평가금액, 환급, 고정 지출·수입, 백업
 // 사용법: node tests/rules.js
 const fs = require('fs'), vm = require('vm'), path = require('path'); process.env.TZ = 'Asia/Seoul';
-const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday,Term,Bond};', script = new vm.Script(src);
+const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', src = ['lang','util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Holiday,Term,Bond};', script = new vm.Script(src);
 let ok = 0, bad = 0; const check = (n, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { bad++; } console.log((x === y ? 'PASS ' : 'FAIL ') + n + (x === y ? '' : `  나온 값 ${x}  맞는 값 ${y}`)); };
 function world(day, mem = {}) {
   let now = Date.parse(day + 'T20:00:00+09:00'); class FD extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }

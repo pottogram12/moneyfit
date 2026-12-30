@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 global.document = {}; global.window = global; global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/';
-vm.runInThisContext(['util', 'holiday', 'term', 'store', 'quick'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Quick,DEFAULT_CATEGORIES}');
+vm.runInThisContext(['lang','util', 'holiday', 'term', 'store', 'quick'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Quick,DEFAULT_CATEGORIES}');
 const { U, Quick, DEFAULT_CATEGORIES: C } = X, T = '2026-12-30'; let ok = 0, bad = 0;
 const check = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) ok++; else { bad++; console.log('실패', n, '\n  얻음', JSON.stringify(a), '\n  기대', JSON.stringify(b)); } };
 

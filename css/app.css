@@ -21,6 +21,8 @@
 html{font-size:16px;-webkit-text-size-adjust:100%}
 html[data-fs="l"]{font-size:18px}html[data-fs="xl"]{font-size:20px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"MF","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;font-size:1.0625rem;font-weight:400;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+html[lang="ja"] body,html[lang="zh"] body,html[lang="vi"] body{font-family:system-ui,-apple-system,"Noto Sans","Noto Sans CJK JP","Noto Sans SC",sans-serif}html:not([lang="ko"]) body{word-break:normal}html[lang="zh"] body{font-family:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Noto Sans CJK SC",sans-serif}
+.langs{margin:0 0 6px}
 button,input,select,textarea{font:inherit;color:inherit}
 button,#tabbar,label{-webkit-user-select:none;user-select:none}
 button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
@@ -50,7 +52,7 @@ svg{flex:none;display:block}img{display:block}
 .bar1>div{display:flex;align-items:center;min-width:0}.bar1>div.grow{flex:1 1 auto}.bar1>div:last-child:not(:first-child){flex:none}.bar1 h1{min-width:0}.bar1 h1 small{overflow:hidden;text-overflow:ellipsis}.bar1 h1 button{display:block;max-width:100%;text-align:center;padding:2px 6px;border-radius:10px}
 .ib{width:46px;height:52px;display:flex;align-items:center;justify-content:center;color:var(--ink);flex:none;border-radius:12px}
 .pickdate{position:relative;overflow:hidden;margin-right:10px}.pickdate input{position:absolute;inset:0;width:100%;height:100%;min-height:0!important;opacity:0;padding:0!important;border:0!important}.pickdate input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
-.pickdate:focus-within{outline:3px solid var(--ink);outline-offset:2px;border-radius:6px}
+.pickdate:has(input:focus-visible):not(:active){outline:3px solid var(--ink);outline-offset:2px;border-radius:6px}
 
 /* 덩어리 */
 .blk{background:#fff;padding:26px 24px}.blk+.blk{margin-top:10px}
@@ -136,6 +138,11 @@ input:focus,select:focus{border-color:var(--ink);outline:0}
 .woods{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;padding:12px 0 6px}.woods button{border-radius:16px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);text-align:center;font-size:1rem;background:#fff}
 .woods i{display:block;height:58px}.woods.pics i.cover{height:112px;min-height:0}.woods i.deep{height:16px;min-height:0;padding:0;border-radius:0}.thh{padding-top:20px}.thh:first-child{padding-top:4px}.woods span{display:block;padding:10px 4px 12px}.woods .on{outline:2px solid var(--ink);outline-offset:-1px}.woods .on span{font-weight:700}
 
+/* 날짜 고르기: 가운데 띠에 온 것이 골라진 날짜 */
+.dsay{display:block;margin:2px 0 14px}.wheels{position:relative;display:flex;gap:4px;margin-top:16px}.wheels:before{content:"";position:absolute;left:0;right:0;top:5.5rem;height:2.75rem;border-radius:12px;background:var(--m1);opacity:.55}
+.wheel{position:relative;flex:1 1 0;min-width:0;height:13.75rem;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;padding:5.5rem 0;text-align:center;cursor:pointer;border-radius:12px;-webkit-user-select:none;user-select:none}.wheel.wy{flex-grow:1.15}.wheel::-webkit-scrollbar{display:none}
+.wheel>div{height:2.75rem;line-height:2.75rem;scroll-snap-align:center;color:var(--dim);white-space:nowrap}.wheel>.on{color:var(--ink);font-weight:700}
+
 /* 입력 화면 */
 .sheet{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-end;justify-content:center}
 .sheet .back{position:absolute;inset:0;background:rgba(30,27,24,.5)}
@@ -183,7 +190,7 @@ details.more{margin-top:18px}summary{cursor:pointer;min-height:52px;display:flex
 #tabbar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:calc(74px + var(--safe-b));padding:5px 6px var(--safe-b);background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:20}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.875rem;color:var(--dim);height:62px}.tab span{width:52px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
 .tab.active{color:var(--ink);font-weight:700}.tab.active span{background:var(--m0)}
-html[data-fs="xl"] .tab{font-size:.8rem}
+html[data-fs="xl"] .tab{font-size:.8rem}html:not([lang="ko"]) .tab{white-space:nowrap;letter-spacing:-.03em}
 /* 아래쪽에는 기록·저장 단추와 자판이 있어서, 알림은 위에 뜨고 누르는 것을 막지 않는다 */
 .toast{position:fixed;left:50%;top:calc(12px + var(--safe-t));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);pointer-events:none;background:var(--ink);color:#fff;padding:13px 20px;border-radius:14px;font-size:1rem;z-index:200;text-align:center;line-height:1.5}
 

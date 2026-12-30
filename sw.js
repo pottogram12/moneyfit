@@ -2,8 +2,8 @@
 const CACHE = 'moneyfit-v2.4.3';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/themes.css', './fonts/mf-450.woff2', './fonts/mf-700.woff2',
-  ...['util', 'holiday', 'term', 'quick', 'store', 'gdrive', 'icons', 'charts', 'xlsx', 'app', 'forms', 'assets', 'filein', 'paste'].map(f => `./js/${f}.js`),
-  './img/grain.webp',
+  ...['lang', 'util', 'holiday', 'term', 'quick', 'store', 'gdrive', 'icons', 'charts', 'xlsx', 'app', 'dates', 'forms', 'assets', 'filein', 'paste'].map(f => `./js/${f}.js`),
+  './img/grain.webp', ...['en', 'ja', 'zh', 'vi'].map(l => `./js/lang/${l}.js`),
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

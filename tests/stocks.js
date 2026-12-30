@@ -1,7 +1,7 @@
 // 종목 관리 시뮬레이션: 가상 투자자가 몇 년 동안 사고팔고, 고치고, 지운다. 앱과 따로 만든 정답 장부와 견준다
 // 사용법: node tests/stocks.js [투자자 수] [한 사람의 동작 수]
 const fs = require('fs'), vm = require('vm'), path = require('path'); process.env.TZ = 'Asia/Seoul';
-const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', script = new vm.Script(['util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Term,Bond};');
+const D = path.join(process.env.APP || path.join(__dirname, '..'), 'js') + '/', script = new vm.Script(['lang','util', 'holiday', 'term', 'store'].map(f => fs.readFileSync(D + f + '.js', 'utf8')).join('\n;\n') + ';globalThis.X={U,Store,Term,Bond};');
 const N = +process.argv[2] || 200, OPS = +process.argv[3] || 300; let now = 0; class FD extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
 let bad = 0, checks = 0, sells = 0, trades = 0; const say = (u, what, a, b) => { if (bad++ < 5) console.log(`FAIL 투자자 ${u}: ${what}  앱 ${JSON.stringify(a)}  정답 ${JSON.stringify(b)}`); };
 const day = n => { const d = new Date(Date.UTC(2027, 0, 1 + n)); return d.toISOString().slice(0, 10); };

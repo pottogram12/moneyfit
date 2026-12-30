@@ -31,15 +31,15 @@ const DEFAULT_CATEGORIES = [
 
 // value: 값이 오르내려서 금액을 가끔 고치는 자산에서 그 금액을 부르는 말, basis: 거기에 들인 돈을 부르는 말
 const ACCT_TYPES = {
-  cash:    { name: '통장·현금',   group: '통장·현금' },
-  point:   { name: '페이·포인트', group: '통장·현금' },
-  save:    { name: '예금·적금',   group: '예금·적금' },
-  invest:  { name: '주식·펀드',   group: '주식·펀드', value: '평가금액', basis: '원금', sell: '주식 매도', lots: true },
-  bond:    { name: '채권',        group: '채권',      value: '평가금액', basis: '산 금액', sell: '채권 매도' },
-  estate:  { name: '부동산',      group: '부동산',    value: '시세', basis: '산 가격', sell: '부동산 매도' },
-  pension: { name: '연금',        group: '연금',      value: '평가금액', basis: '넣은 돈', sell: '연금 정리', lots: true },
-  other:   { name: '기타 자산',   group: '기타 자산', value: '평가금액', basis: '산 가격', sell: '자산 매도' },
-  debt:    { name: '카드 대금·빚', group: '갚을 돈' },
+  cash:    { name: $t('통장·현금'),   group: $t('통장·현금') },
+  point:   { name: $t('페이·포인트'), group: $t('통장·현금') },
+  save:    { name: $t('예금·적금'),   group: $t('예금·적금') },
+  invest:  { name: $t('주식·펀드'),   group: $t('주식·펀드'), value: $t('평가금액'), basis: $t('원금'), sell: $t('주식 매도'), lots: true },
+  bond:    { name: $t('채권'),        group: $t('채권'),      value: $t('평가금액'), basis: $t('산 금액'), sell: $t('채권 매도') },
+  estate:  { name: $t('부동산'),      group: $t('부동산'),    value: $t('시세'), basis: $t('산 가격'), sell: $t('부동산 매도') },
+  pension: { name: $t('연금'),        group: $t('연금'),      value: $t('평가금액'), basis: $t('넣은 돈'), sell: $t('연금 정리'), lots: true },
+  other:   { name: $t('기타 자산'),   group: $t('기타 자산'), value: $t('평가금액'), basis: $t('산 가격'), sell: $t('자산 매도') },
+  debt:    { name: $t('카드 대금·빚'), group: $t('갚을 돈') },
 };
 
 const PALETTE = ['#7c6cf0','#e2789b','#2fa78c','#3d6ee0','#dfa42c','#e8734a','#5d8a4a','#b166cc','#4fb3a1','#d4646d','#8a7fa8','#c08457'];
@@ -92,7 +92,7 @@ const Store = (() => {
     if (!['m', 'l', 'xl'].includes(d.settings.fs)) d.settings.fs = 'm';
     d.accounts.forEach(a => {
       if (a.term) a.term = Term.clean(a.term); if (a.bond) a.bond = Bond.clean(a.bond);
-      if (a.stocks) a.stocks = Array.isArray(a.stocks) ? a.stocks.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || '종목').slice(0, 40) })) : [];
+      if (a.stocks) a.stocks = Array.isArray(a.stocks) ? a.stocks.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || $t('종목')).slice(0, 40) })) : [];
       if (a.est) a.est = { kind: a.est.kind === 'deposit' ? 'deposit' : 'own', end: /^\d{4}-\d{2}-\d{2}$/.test(a.est.end) ? a.est.end : null, loans: Array.isArray(a.est.loans) ? a.est.loans.filter(okId).map(String) : [] };
     });
     d.version = 2;
@@ -117,7 +117,7 @@ const Store = (() => {
   const okId = x => /^[\w.:-]{1,80}$/.test(String(x));
   function cleanBooks(b) {
     if (!b || !Array.isArray(b.list)) return null;
-    const list = b.list.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || '장부').slice(0, 20), at: x.at || null })); if (!list.length) return null;
+    const list = b.list.filter(x => x && okId(x.id)).map(x => ({ id: String(x.id), name: String(x.name || $t('장부')).slice(0, 20), at: x.at || null })); if (!list.length) return null;
     return { v: 1, active: list.some(x => x.id === b.active) ? b.active : list[0].id, list, shared: b.shared || {} };
   }
   function applyShared() { if (books && db) SHARED.forEach(k => { if (books.shared[k] !== undefined) db.settings[k] = books.shared[k]; }); }
@@ -149,7 +149,7 @@ const Store = (() => {
     return new Promise((res, rej) => {
       const t = d.transaction('kv', 'readwrite'), os = t.objectStore('kv');
       entries.forEach(([k, v]) => v === undefined ? os.delete(k) : os.put(v, k));
-      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패'));
+      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error($t('저장 실패')));
     });
   }
 
@@ -232,7 +232,7 @@ const Store = (() => {
       t.onerror = t.onabort = () => {
         undo.touched.forEach(x => touched.add(x)); undo.removed.forEach(x => removed.add(x));
         metaDirty = metaDirty || undo.metaDirty; replaceAll = replaceAll || undo.replaceAll; foreign = jobs.concat(foreign); wipe = wipe || clean;
-        rej(t.error || new Error('저장 실패'));
+        rej(t.error || new Error($t('저장 실패')));
       };
     });
   }
@@ -299,7 +299,7 @@ const Store = (() => {
   }
 
   /* ----- 장부 열기·만들기·지우기 ----- */
-  const bookList = () => (books ? books.list : [{ id: 'main', name: '개인' }]);
+  const bookList = () => (books ? books.list : [{ id: 'main', name: $t('개인') }]);
   const bookOf = id => bookList().find(x => x.id === id) || null;
   async function refreshOthers() {
     const ids = bookList().map(x => x.id).filter(x => x !== book); if (!ids.length || backend !== 'idb') { others = {}; return; }
@@ -310,14 +310,14 @@ const Store = (() => {
     const d = await conn();
     return new Promise((res, rej) => {
       const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv'), g = os.get('books'); let next = null;
-      g.onsuccess = () => { next = cleanBooks(g.result) || { v: 1, active: book, list: [{ id: book, name: '개인', at: U.today() }], shared: pickShared(db.settings) }; fn(next, os); os.put(next, 'books'); };
-      t.oncomplete = () => { books = next; if (channel) channel.postMessage('books'); res(); }; t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패'));
+      g.onsuccess = () => { next = cleanBooks(g.result) || { v: 1, active: book, list: [{ id: book, name: $t('개인'), at: U.today() }], shared: pickShared(db.settings) }; fn(next, os); os.put(next, 'books'); };
+      t.oncomplete = () => { books = next; if (channel) channel.postMessage('books'); res(); }; t.onerror = t.onabort = () => rej(t.error || new Error($t('저장 실패')));
     });
   }
   async function openBook(id) {
     if (id === book) return;
     let m, d; do { await flush(); [m, d] = await idbGet([metaKey(id), dbKey(id)]); } while (dirty || writing);      // 앞 장부가 다 저장된 뒤에만 바꾼다
-    if (!d) throw new Error('없는 장부');
+    if (!d) throw new Error($t('없는 장부'));
     swap(id, d, (m && m.rev) || 0); await editBooks(b => { b.active = id; }); await refreshOthers();
   }
   async function createBook({ name, categories, wood, first, data }) {
@@ -330,7 +330,7 @@ const Store = (() => {
   }
   const renameBook = (id, name) => editBooks(b => { const x = b.list.find(y => y.id === id); if (x) x.name = name; });
   async function removeBook(id) {
-    const left = bookList().filter(x => x.id !== id); if (!left.length) throw new Error('마지막 장부');
+    const left = bookList().filter(x => x.id !== id); if (!left.length) throw new Error($t('마지막 장부'));
     if (id === book) await openBook(left[0].id);
     await editBooks((b, os) => { b.list = b.list.filter(x => x.id !== id); os.delete(dbKey(id)); os.delete(metaKey(id)); }); await refreshOthers();
   }
@@ -488,7 +488,7 @@ const Store = (() => {
   const feeCat = () => { const has = f => db.categories.find(c => c.type === 'expense' && f(c)); return (has(c => c.id === 'c_fee') || has(c => /수수료/.test(c.name)) || has(c => c.id === 'c_etc_e') || has(() => true) || {}).id || null; };
   function setFee(id, amount, accId, name = '') {
     const t = tx(id), old = feeOf(id), a = account(accId); if (!t || !a || !(amount > 0)) { if (old) removeTx(old.id); return null; }
-    const p = { date: t.date, kind: 'expense', amount, currency: a.currency, rate: (a.currency === t.currency ? t.rate : rateAt(a.currency, t.date)) || 1, accountId: a.id, toAccountId: null, memo: `${t.memo || name} 수수료`.trim(), categoryId: old && category(old.categoryId) ? old.categoryId : feeCat(), createdAt: (t.createdAt || Date.now()) - 1, seq: t.seq != null ? t.seq : null, feeOf: id };
+    const p = { date: t.date, kind: 'expense', amount, currency: a.currency, rate: (a.currency === t.currency ? t.rate : rateAt(a.currency, t.date)) || 1, accountId: a.id, toAccountId: null, memo: $t`${t.memo || name} 수수료`.trim(), categoryId: old && category(old.categoryId) ? old.categoryId : feeCat(), createdAt: (t.createdAt || Date.now()) - 1, seq: t.seq != null ? t.seq : null, feeOf: id };
     if (old) { updateTx(old.id, p); return old; } return addTx(p);
   }
   function removeTx(id) { const old = tx(id), fee = old && feeOf(id); if (fee) removeTx(fee.id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); if (old && old.sid && STOCK.includes(old.kind)) regain(old.accountId); put(); }
@@ -789,12 +789,12 @@ const Store = (() => {
     const check = d => {
       const ok = d && Array.isArray(d.accounts) && Array.isArray(d.txs)
         && d.accounts.every(id) && (d.categories || []).every(id) && d.txs.every(t => id(t) && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number' && isFinite(t.amount) && lot(t));
-      if (!ok) throw new Error('형식이 올바르지 않습니다');
+      if (!ok) throw new Error($t('형식이 올바르지 않습니다'));
       return normalize(d);
     };
     const d = JSON.parse(text), bk = d && d.books; if (d) delete d.books; check(d);
     const b = bk && cleanBooks(bk); if (!b || b.list.length < 2) return d;
-    if (!b.list.some(x => x.id === bk.first) || !bk.data || typeof bk.data !== 'object') throw new Error('형식이 올바르지 않습니다');
+    if (!b.list.some(x => x.id === bk.first) || !bk.data || typeof bk.data !== 'object') throw new Error($t('형식이 올바르지 않습니다'));
     const data = { [bk.first]: d }; b.list.forEach(x => { if (x.id !== bk.first) data[x.id] = check(bk.data[x.id]); });
     return { ...d, books: { ...b, data } };
   }
@@ -811,7 +811,7 @@ const Store = (() => {
     await new Promise((res, rej) => {
       const t = d.transaction('kv', 'readwrite', { durability: 'strict' }), os = t.objectStore('kv'), g = os.getAllKeys();
       g.onsuccess = () => { g.result.forEach(k => { if (/^(books|(db|meta)(:.*)?)$/.test(k)) os.delete(k); }); Object.keys(data).forEach(k => { os.put(data[k], dbKey(k)); os.put({ rev: r, savedAt: r }, metaKey(k)); }); if (bk) os.put({ v: 1, active, list: bk.list, shared: bk.shared || {} }, 'books'); };
-      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패'));
+      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error($t('저장 실패')));
     });
     books = bk ? cleanBooks({ ...bk, active }) : null; foreign = []; swap(active, data[active], r); if (channel) channel.postMessage('all'); await refreshOthers();
   }

@@ -35,6 +35,8 @@ const Holiday = (() => {
     }
     return h;
   }
-  const name = d => { const y = +d.slice(0, 4); return (cache[y] || (cache[y] = build(y)))[d] || ''; };
+  // 이름은 한국어로 만들어 두고, 보여줄 때 언어를 바꾼다
+  const say = n => { const m = /^(.*) (연휴|대체공휴일)$/.exec(n); return !m ? $t(n) : m[2] === '연휴' ? $t`${$t(m[1])} 연휴` : $t`${$t(m[1])} 대체공휴일`; };
+  const name = d => { const y = +d.slice(0, 4), n = (cache[y] || (cache[y] = build(y)))[d] || ''; return n && $t.code !== 'ko' ? n.split(', ').map(say).join(', ') : n; };
   return { name, year: y => cache[y] || (cache[y] = build(y)) };
 })();
