@@ -1,6 +1,6 @@
 """2.3.3에서 고친 8가지. python3 tests/fixes.py <폴더>"""
 import sys, os, json, threading, http.server, functools
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 D=os.path.abspath(sys.argv[1] if len(sys.argv)>1 else '.')
 H=functools.partial(type('H',(http.server.SimpleHTTPRequestHandler,),{'log_message':lambda *a:None}),directory=D); srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start()
 ok=bad=0; errs=[]
@@ -11,7 +11,7 @@ def check(n,v,x=None):
 AC="const a=Store.addAccount({name:'통장',opening:1000000})"
 CELL="()=>[...document.querySelectorAll('.day .num')].filter(e=>e.textContent).map(e=>{const r=document.createRange();r.selectNodeContents(e);const a=r.getBoundingClientRect(),b=e.closest('.day').getBoundingClientRect();return [e.textContent,+(b.width-a.width).toFixed(1),+parseFloat(getComputedStyle(e).fontSize).toFixed(1)]})"
 with sync_playwright() as pw:
-    b=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b=through(pw.chromium.launch(executable_path='/usr/bin/google-chrome'))
     def ctx(day,w=360,h=780):
         c=b.new_context(viewport={'width':w,'height':h},has_touch=True,is_mobile=True,service_workers='block',timezone_id='Asia/Seoul',locale='ko-KR'); c.route('**/accounts.google.com/**',lambda r:r.abort()); p=c.new_page(); p.set_default_timeout(6000); p.on('pageerror',lambda e:errs.append(str(e)[:300])); p.clock.set_fixed_time(f'{day}T12:00:00+09:00'); p.goto(f'http://localhost:{srv.server_port}/'); p.wait_for_timeout(700); return c,p
     def setup(p,js): p.evaluate('()=>{Store.reset();S=Store.get();closeSheets();'+js+';S=Store.get();boot()}'); p.wait_for_timeout(200)

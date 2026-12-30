@@ -1,7 +1,7 @@
 """머니핏 화면 회귀 테스트: 실제 화면을 눌러 가며 QA-1~12, 2.0 규칙, 옛 버전에서 올리는 과정을 확인한다.
 사용법: python3 tests/regression.py <새 버전 폴더> [1.0 폴더] [1.0.1 폴더] [2.0 폴더]"""
 import json, sys, threading, http.server, os
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 NEW = os.path.abspath(sys.argv[1]); OLDS = [os.path.abspath(x) for x in sys.argv[2:]]
 root = {'dir': NEW}
 class H(http.server.SimpleHTTPRequestHandler):
@@ -21,7 +21,7 @@ def tx_big(n):
     return json.dumps(db, ensure_ascii=False, separators=(',', ':'))
 with sync_playwright() as p:
     exe = '/usr/bin/google-chrome'
-    b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
+    b = through(p.chromium.launch(executable_path=exe if os.path.exists(exe) else None))
     errs = []
     def ctx(when=None, sw='block', w=390, h=844):
         c = b.new_context(viewport={'width': w, 'height': h}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers=sw, has_touch=True, accept_downloads=True)
@@ -61,7 +61,7 @@ with sync_playwright() as p:
       const same=Store.valuationGain('2026-12-01','2026-12-31');Store.addTx({date:'2026-12-10',kind:'valuation',amount:610000,accountId:s,createdAt:3});Store.addTx({date:'2026-12-10',kind:'valuation',amount:615000,accountId:s,createdAt:4});
       return [same,Store.valuationGain('2026-12-01','2026-12-31')]}""")
     tab(pg, 'list'); row = pg.locator('.tx', has_text='600,000').first.inner_text(); check('QA-2 같은 날 이체는 손익 아님', r == [0, 15000] and '+100,000' not in row, r); c.close()
-    c, pg = ctx(); pg.click('[data-act="addAccount"]'); sheet(pg, '[data-t="debt"]'); pg.fill('#a_name', '신용카드'); pg.locator('#a_bal').press_sequentially('-430000'); sheet(pg, '[data-x="save"]'); tab(pg, 'assets')
+    c, pg = ctx(); pg.click('[data-act="addAccount"]'); sheet(pg, '[data-t="debt"]'); pg.fill('#a_name', '신용카드'); pg.locator('#a_bal').press_sequentially('-430000'); sheet(pg, '[data-x="save"]'); sheet(pg, '[data-x="no"]'); tab(pg, 'assets')
     check('QA-3 카드빚은 자산에서 빠짐', total(pg) == -430000, total(pg)); pg.click('[data-act="acct"]'); pg.click('[data-act="adjust"]'); pg.locator('#v_amt').press_sequentially('250000'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(200); tab_total = pg.evaluate("()=>(home('assets'),document.querySelector('.hero .big').textContent)"); check('QA-3b 갚을 금액 맞추기', num(tab_total) == -250000, tab_total); c.close()
     c, pg = ctx(); setup(pg, "Store.addAccount({name:'옛 카드',type:'debt',opening:430000})"); tab(pg, 'assets'); pg.click('[data-act="fixDebt"]'); sheet(pg, '[data-x="yes"]'); check('QA-3c 잘못 들어간 빚 고치기', total(pg) == -430000); c.close()
     c, pg = ctx(); setup(pg, AC + ";for(let i=0;i<50;i++)Store.addTx({accountId:a.id,amount:1000})"); page(pg, 'backup')
@@ -165,7 +165,7 @@ with sync_playwright() as p:
     with pg.expect_download() as dl: sheet(pg, '[data-x="go"]')
     size = os.path.getsize(dl.value.path()); check('엑셀 내보내기', dl.value.suggested_filename.endswith('.xlsx') and size > 2000, size); c.close()
     # 처음 쓰는 사람
-    c = b.new_context(viewport={'width': 360, 'height': 640}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True); pg = c.new_page(); go(pg); one = pg.locator('.hello').count(); pg.click('[data-act="begin"]'); pg.fill('#a_name', '내 통장'); pg.fill('#a_bal', '500000'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(200); pg.fill('#f_amt', '8000'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(400); check('처음 쓰는 사람: 통장 → 첫 기록 → 달력', one == 1 and count(pg) == 1 and '8,000원' in pg.inner_text('#view') and pg.locator('.days').count() == 1); go(pg); check('다시 열면 달력부터', pg.locator('.days').count() == 1); c.close()
+    c = b.new_context(viewport={'width': 360, 'height': 640}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True); pg = c.new_page(); go(pg); one = pg.locator('.hello').count(); pg.click('[data-act="begin"]'); pg.fill('#a_name', '내 통장'); pg.fill('#a_bal', '500000'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(200); sheet(pg, '[data-x="no"]'); pg.wait_for_timeout(200); pg.click('#fab'); pg.fill('#f_amt', '8000'); sheet(pg, '[data-x="save"]'); pg.wait_for_timeout(400); check('처음 쓰는 사람: 통장 → 첫 기록 → 달력', one == 1 and count(pg) == 1 and '8,000원' in pg.inner_text('#view') and pg.locator('.days').count() == 1); go(pg); check('다시 열면 달력부터', pg.locator('.days').count() == 1); c.close()
     c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True); pg = c.new_page(); go(pg); pg.click('[data-act="sample"]'); pg.wait_for_timeout(600); n0 = count(pg); pg.click('[data-act="endSample"]'); sheet(pg, '[data-x="yes"]'); pg.wait_for_timeout(300); check('예시를 넣었다가 지우면 처음 화면으로', n0 > 200 and count(pg) == 0 and pg.locator('.hello').count() == 1, n0)
     pg.click('[data-act="page"][data-v="backup"]'); pg.set_input_files('#file', files=[{'name': 'o.json', 'mimeType': 'application/json', 'buffer': tx_big(3).encode()}]); pg.wait_for_timeout(700); check('처음 화면에서 백업 불러오기', count(pg) == 3 and pg.locator('.days').count() == 1)
     left = pg.evaluate("()=>{const out=[];for(const k of [...Object.keys(TABS),...Object.keys(PAGES)]){let h='';try{h=TABS[k]?TABS[k]():PAGES[k]({id:(k==='acct'?S.accounts[0].id:'c_food')})}catch(e){out.push(k+' '+e.message)}if(/고양이|냥|편의점|손님|이모네/.test(h))out.push(k)}return out}"); check('고양이와 편의점이 남아 있는 화면이 없음', not left, left); c.close()
@@ -173,7 +173,7 @@ with sync_playwright() as p:
     c, pg = ctx('2026-12-26T12:00:00+09:00', w=360, h=740); pg.evaluate("()=>{Store.reset();S=Store.get();loadSample()}"); pg.wait_for_timeout(500); wide = []
     for fs in ('m', 'l', 'xl'):
         pg.evaluate(f"()=>{{S.settings.fs='{fs}';home('cal')}}")
-        for name in ['tab:cal', 'tab:list', 'tab:budget', 'tab:stats', 'tab:assets', 'menu', 'settings', 'rules', 'cats', 'backup', 'help', 'refunds', 'start', 'form:txForm()', 'form:accountForm()', 'form:ratesForm()', 'form:budgetForm()', 'form:ruleForm()', 'form:exportForm()', 'form:categoryForm()', 'form:monthPicker()', 'form:woodSheet()', "form:sellForm(S.accounts.find(a=>a.type==='invest').id)", "form:sellForm(S.accounts.find(a=>a.type==='estate').id)", "form:termForm(S.accounts.find(a=>a.term).id)", "form:matureForm(S.accounts.find(a=>a.term).id)", 'acct', 'acct:save', 'acct:estate']:
+        for name in ['tab:cal', 'tab:list', 'tab:budget', 'tab:stats', 'tab:assets', 'menu', 'settings', 'rules', 'cats', 'backup', 'help', 'refunds', 'start', 'hello', 'form:moreAccounts()', 'form:txForm({kind:"transfer"})', 'form:txForm()', 'form:accountForm()', 'form:ratesForm()', 'form:budgetForm()', 'form:ruleForm()', 'form:exportForm()', 'form:categoryForm()', 'form:monthPicker()', 'form:themeSheet()', "form:sellForm(S.accounts.find(a=>a.type==='invest').id)", "form:sellForm(S.accounts.find(a=>a.type==='estate').id)", "form:termForm(S.accounts.find(a=>a.term).id)", "form:matureForm(S.accounts.find(a=>a.term).id)", 'acct', 'acct:save', 'acct:estate']:
             pg.evaluate("n=>{closeSheets();if(n.startsWith('tab:'))home(n.slice(4));else if(n.startsWith('form:')){home('cal');eval(n.slice(5))}else{home('cal');n.startsWith('acct')?go('acct',{id:S.accounts.find(a=>n==='acct:save'?a.term:a.type===(n.slice(5)||'invest')).id}):go(n)}}", name)
             o = pg.evaluate("()=>{const W=innerWidth,r=[];document.querySelectorAll('#view *,#tabbar *,.sheet *').forEach(e=>{if(e.closest('.freq,svg,.sr')||!e.offsetParent)return;const b=e.getBoundingClientRect();if(b.width&&(b.right>W+1||b.left<-1))r.push(e.className||e.tagName)});return [document.documentElement.scrollWidth>W,r.slice(0,3)]}")
             if o[0] or o[1]: wide.append((fs, name, o[1]))
@@ -183,16 +183,16 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ 옛 버전에서 올리기 (서비스 워커 포함)
     for old in OLDS:
-        name = '2.3.3' if old.endswith('233') else '2.3.2' if old.endswith('232') else '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
+        name = '2.4.2' if old.endswith('242') else '2.3.3' if old.endswith('233') else '2.3.2' if old.endswith('232') else '2.2.0' if old.endswith('220') else '2.1.1' if old.endswith('211') else '2.0.4' if old.endswith('204') else '2.0.3' if old.endswith('203') else '1.0.1' if '101' in old else '2.0.2' if old.endswith('202') else '2.0.1' if old.endswith('moneyfit') else '2.0' if old.endswith('20') else '1.0'
         root['dir'] = old; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR'); c.on('weberror', lambda e: errs.append(str(e.error))); pg = c.new_page(); go(pg); pg.wait_for_timeout(1500); go(pg)
         setup(pg, "const a=Store.addAccount({name:'카카오뱅크',opening:31800}),z=Store.addAccount({name:'달러',type:'invest',currency:'USD',opening:100});Store.setRate('USD',1400);for(let i=0;i<300;i++)Store.addTx({accountId:a.id,amount:100+i,date:U.addDays(U.today(),-i%90),memo:'메모'+i,categoryId:'c_food'});S.settings.theme='mint';S.settings.budgetTotal=500000")
         snap = "()=>{const d=Store.get();return JSON.stringify([d.accounts,d.txs,d.categories,d.budgets,d.rates,d.rateHistory,d.settings.budgetTotal,d.settings.weekStart,Object.values(Store.balances()).map(x=>[x.bal,x.basis])])}"
         before = pg.evaluate(snap); root['dir'] = NEW; ver = lambda: pg.evaluate("()=>typeof APP_VERSION==='undefined'?'1.0':APP_VERSION"); steps = []
         for _ in range(4):
             go(pg); pg.wait_for_timeout(3000); steps.append(ver())
-            if steps[-1] == '2.4.2': break
-        check(f'{name} → 2.4.2 기록이 그대로', steps[-1] == '2.4.2' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.4.2 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.4.2 새 기록 저장', count(pg) == 301)
-        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.4.2 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
+            if steps[-1] == '2.4.3': break
+        check(f'{name} → 2.4.3 기록이 그대로', steps[-1] == '2.4.3' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.4.3 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.4.3 새 기록 저장', count(pg) == 301)
+        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.4.3 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
     errs = [e for e in errs if e != 'full']      # 'full'은 QA-1b에서 일부러 낸 오류
     check('화면 오류 없음', not errs, errs[:3]); b.close()
 bad = [n for n, ok in R if not ok]; print(f'\n{len(R)-len(bad)}/{len(R)} 통과'); sys.exit(1 if bad else 0)

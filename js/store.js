@@ -46,7 +46,8 @@ const PALETTE = ['#7c6cf0','#e2789b','#2fa78c','#3d6ee0','#dfa42c','#e8734a','#5
 
 const DEFAULT_SETTINGS = {
   fs: 'm',                // 글자 크기 m | l | xl
-  wood: 'birch',          // 나무 색 birch | ash | oak | cherry | walnut
+  wood: 'birch',          // 테마 (app.js의 THEMES)
+  hello: 2,               // 앱을 열 때 시작 화면 2 = 늘 | 1 = 하루에 한 번 | 0 = 보지 않기
   weekStart: 1,           // 1 = 월요일
   monthStartDay: 1,       // 급여일 기준 월 시작일
   showKorean: true,       // 금액 한글 읽기
@@ -58,6 +59,7 @@ const DEFAULT_SETTINGS = {
   gAt: null,              // 마지막으로 구글 드라이브에 백업한 시각
   backupSnooze: null,     // 이 날까지 백업 알림을 쉰다
   homeSnooze: null,       // 아이폰: 홈 화면에 추가하라는 알림을 이 날까지 쉰다
+  catMine: null,          // 카테고리 순서를 직접 정한 종류 { expense: true }. 정하지 않았으면 기록 창에 많이 쓴 것부터 나온다
   refundAsked: false,     // 옛 환급 기록을 옮길지 물어봤는지
   sample: false,          // 예시 데이터를 보고 있는지
 };
@@ -108,7 +110,7 @@ const Store = (() => {
   /* ===== 장부 =====
      장부마다 계좌·기록·카테고리·예산을 통째로 나눠 둔다. 처음 쓰던 장부는 'db' 자리에 그대로 있고, 나머지는 'db:번호' 자리에 따로 저장한다.
      books가 null이면 장부를 나눈 적이 없는 것이고, 2.0과 똑같이 움직인다 */
-  const SHARED = ['fs', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'gAt', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
+  const SHARED = ['fs', 'hello', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'gAt', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
   let book = 'main', books = null, others = {}, foreign = [], wipe = false, quiet = false;
   const dbKey = id => (id === 'main' ? 'db' : 'db:' + id), metaKey = id => (id === 'main' ? 'meta' : 'meta:' + id);
   const pickShared = s => Object.fromEntries(SHARED.map(k => [k, s[k]]));
@@ -481,7 +483,15 @@ const Store = (() => {
     t.krw = t.amount * (t.rate || 1);
     touched.add(id); if (t.sid && STOCK.includes(t.kind)) regain(t.accountId); put();
   }
-  function removeTx(id) { const old = tx(id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); if (old && old.sid && STOCK.includes(old.kind)) regain(old.accountId); put(); }
+  // 이체에 딸린 수수료: 따로 적은 지출이고, feeOf가 그 이체를 가리킨다. 이체를 고치거나 지우면 함께 바뀐다
+  const feeOf = id => db.txs.find(t => t.feeOf === id) || null;
+  const feeCat = () => { const has = f => db.categories.find(c => c.type === 'expense' && f(c)); return (has(c => c.id === 'c_fee') || has(c => /수수료/.test(c.name)) || has(c => c.id === 'c_etc_e') || has(() => true) || {}).id || null; };
+  function setFee(id, amount, accId, name = '') {
+    const t = tx(id), old = feeOf(id), a = account(accId); if (!t || !a || !(amount > 0)) { if (old) removeTx(old.id); return null; }
+    const p = { date: t.date, kind: 'expense', amount, currency: a.currency, rate: (a.currency === t.currency ? t.rate : rateAt(a.currency, t.date)) || 1, accountId: a.id, toAccountId: null, memo: `${t.memo || name} 수수료`.trim(), categoryId: old && category(old.categoryId) ? old.categoryId : feeCat(), createdAt: (t.createdAt || Date.now()) - 1, seq: t.seq != null ? t.seq : null, feeOf: id };
+    if (old) { updateTx(old.id, p); return old; } return addTx(p);
+  }
+  function removeTx(id) { const old = tx(id), fee = old && feeOf(id); if (fee) removeTx(fee.id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); if (old && old.sid && STOCK.includes(old.kind)) regain(old.accountId); put(); }
   const tx = id => db.txs.find(t => t.id === id);
 
   /* ===== 잔액 계산 (기초잔액 + 거래 재생) ===== */
@@ -827,7 +837,7 @@ const Store = (() => {
     load, save, flush, sync, get, onChange, onExternal, onSaveError, takeNotice, backend: () => backend,
     rate, rateAt, setRate, ratesUpdatedAt, usedCurrencies,
     addAccount, account, updateAccount, removeAccount, startOf,
-    addTx, updateTx, removeTx, tx, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
+    addTx, updateTx, removeTx, tx, feeOf, setFee, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming,
     addStock, shortOf, assetFlow, balanceAfter, worth,
     balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,

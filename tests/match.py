@@ -1,7 +1,7 @@
 """이미 적은 기록 빼기 테스트: 한 달 거래를 지어내 일부만 장부에 적은 뒤 은행 표를 가져와, 놓친 것과 두 번 적힐 것을 센다.
 사용법: python3 tests/match.py <폴더> [장부 수]"""
 import sys,os,functools,http.server,threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 D=os.path.abspath(sys.argv[1]); N=int(sys.argv[2]) if len(sys.argv)>2 else 60; H=functools.partial(type('H',(http.server.SimpleHTTPRequestHandler,),{'log_message':lambda *a:None}),directory=D); s=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
 JS=r"""([seed,mode])=>{ let z=seed*7919+1; const R=()=>{z=(z*1103515245+12345)&0x7fffffff;return z/0x7fffffff}, pick=a=>a[Math.floor(R()*a.length)];
  Store.reset(); S=Store.get(); closeSheets(); const A=Store.addAccount({name:'카카오뱅크',opening:0}),B=Store.addAccount({name:'현금',opening:0}),C=Store.addAccount({name:'저축통장',opening:0});
@@ -15,7 +15,7 @@ JS=r"""([seed,mode])=>{ let z=seed*7919+1; const R=()=>{z=(z*1103515245+12345)&0
  const key=x=>x.date+x.amount+x.name, a={}; truth.forEach(t=>{const k=key(t);a[k]=a[k]||[0,0];if(!t.rec)a[k][0]++}); P.rows.forEach(r=>{if(r.on)a[key(r)][1]++}); let miss=0,twice=0; Object.values(a).forEach(([w,g])=>{if(g<w)miss+=w-g;if(g>w)twice+=g-w});
  return {n:truth.length,need:truth.filter(t=>!t.rec).length,miss,twice} }"""
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(service_workers='block',timezone_id='Asia/Seoul',locale='ko-KR'); g=c.new_page(); g.clock.set_fixed_time('2026-12-30T12:00:00+09:00'); g.goto(f'http://localhost:{s.server_port}/'); g.wait_for_timeout(700)
+    b=through(p.chromium.launch(executable_path='/usr/bin/google-chrome')); c=b.new_context(service_workers='block',timezone_id='Asia/Seoul',locale='ko-KR'); g=c.new_page(); g.clock.set_fixed_time('2026-12-30T12:00:00+09:00'); g.goto(f'http://localhost:{s.server_port}/'); g.wait_for_timeout(700)
     bad=0
     for nm,lim,m in (('은행 계좌 기록만',.004,{}),('현금 기록 12건 섞임',.01,{'cash':1}),('날짜를 하루 늦게 적음 5%',.02,{'late':1}),('다른 계좌로 적음 8%',.02,{'other':1}),('모두 섞임',.03,{'cash':1,'late':1,'other':1})):
         t={'n':0,'need':0,'miss':0,'twice':0}

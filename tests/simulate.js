@@ -40,6 +40,7 @@ function runUser(idx){
  const add=(o)=>{nowMs+=ri(5e3,6e5);const cur=acc[o.accountId].cur;const pl={date:o.date,kind:o.kind,amount:o.amount,currency:cur,rate:Store.rate(cur)||1,accountId:o.accountId,memo:o.memo||'',categoryId:['expense','income','refund'].includes(o.kind)?o.categoryId:null,refMonth:o.refMonth||null,toAccountId:o.toAccountId||null,toAmount:o.toAmount??null};
   const t=Store.addTx(pl);
   const e={id:t.id,s:seq++,d:o.date,k:o.kind,a:o.accountId,to:pl.toAccountId,m:mu(o.amount,cur),tm:pl.toAccountId?mu(pl.toAmount??o.amount,acc[pl.toAccountId].cur):0,r:pl.rate,c:pl.categoryId,rm:o.refMonth};ev.push(e);return e};
+ const fee=(e,amt)=>{const f=Store.setFee(e.id,amt,e.a,'주식');ev.push({id:f.id,s:seq++,d:e.d,k:'expense',a:e.a,to:null,m:mu(amt,acc[e.a].cur),tm:0,r:f.rate,c:'c_fee',up:e.id});act('이체 수수료')};
  // 계좌
  const main=mkAcc('주거래 통장','cash','KRW',ri(1,60)*1e5,START), cash=mkAcc('현금','cash','KRW',ri(1,30)*1e4,START), save=mkAcc('적금','save','KRW',ri(0,80)*1e5,START);
  const card=p.card?mkAcc('신용카드','debt','KRW',0,START):null; let kr=null,us=null,jp=null,cma=null; let usd=ri(1300,1450),jpy=ri(880,960);
@@ -92,8 +93,8 @@ function runUser(idx){
   // 외화
   if((us||jp)&&(day===1||R()<.05)){if(us)setR('USD',+usd.toFixed(2),d);if(jp)setR('JPY',+jpy.toFixed(2),d);act('환율 수정')}
   let dep=false;
-  if(us&&R()<1/25){const won=ri(1,20)*5e4,got=Math.floor(won/(usd*1.002)*100)/100;add({date:d,kind:'transfer',amount:won,accountId:main,toAccountId:us,toAmount:got,memo:'환전'});H[us]+=got;dep=us;act('환전 이체')}
-  if(kr&&R()<1/25){const won=ri(1,20)*1e5;add({date:d,kind:'transfer',amount:won,accountId:main,toAccountId:kr,memo:'주식 입금'});H[kr]+=won;dep=dep||kr;act('투자 입금')}
+  if(us&&R()<1/25){const won=ri(1,20)*5e4,got=Math.floor(won/(usd*1.002)*100)/100;const e=add({date:d,kind:'transfer',amount:won,accountId:main,toAccountId:us,toAmount:got,memo:'환전'});if(R()<.5)fee(e,ri(1,90)*10);H[us]+=got;dep=us;act('환전 이체')}
+  if(kr&&R()<1/25){const won=ri(1,20)*1e5;const e=add({date:d,kind:'transfer',amount:won,accountId:main,toAccountId:kr,memo:'주식 입금'});if(R()<.5)fee(e,ri(1,90)*10);H[kr]+=won;dep=dep||kr;act('투자 입금')}
   if(jp&&R()<1/60){const won=ri(1,10)*5e4,got=Math.floor(won/(jpy/100));add({date:d,kind:'transfer',amount:won,accountId:main,toAccountId:jp,toAmount:got,memo:'엔화 환전'});act('환전 이체')}
   if(jp&&R()<.03&&replay(d)[jp]>5000){add({date:d,kind:'expense',amount:ri(300,4500),categoryId:'c_travel',accountId:jp,memo:'일본'});act('외화 지출')}
   if(us&&R()<1/90){const v=ri(50,3000)/100;add({date:d,kind:'income',amount:v,categoryId:'i_interest',accountId:us,memo:'배당'});H[us]+=v;act('배당')}
@@ -106,6 +107,7 @@ function runUser(idx){
   // 수정·삭제·잔액 맞추기
   if(R()<.03&&ev.length>20){const e=ev[ev.length-1-ri(0,Math.min(ev.length-1,60))];if(e.k==='expense'&&acc[e.a].cur==='KRW'){const na=ri(1,90)*500;Store.updateTx(e.id,{amount:na,categoryId:'c_food',rate:1});e.m=na;e.c='c_food';e.r=1;act('기록 수정')}}
   if(R()<.012&&ev.length>20){const i=ev.length-1-ri(0,Math.min(ev.length-1,60));if(ev[i].k==='expense'){Store.removeTx(ev[i].id);ev.splice(i,1);act('기록 삭제')}}
+  if(R()<.004){const f=[...ev].reverse().find(e=>e.up&&ev.some(x=>x.id===e.up));if(f){Store.removeTx(f.up);for(const id of [f.up,f.id])ev.splice(ev.findIndex(x=>x.id===id),1);act('수수료 딸린 이체 삭제')}}
   if(R()<.006){const b=replay(d)[cash];add({date:d,kind:'adjust',accountId:cash,amount:Math.max(0,b+ri(-20,5)*500)});act('잔액 맞추기')}
   // 3년마다 새 폰: 백업 → 복원
   if(day===20&&mon===6&&(yr-2027)%3===2){const before=JSON.stringify(Store.get()),bb=JSON.stringify(Object.entries(Store.balances()).map(([k,v])=>[k,v.bal]));const f=Store.exportJSON();Store.reset();Store.importJSON(f,false);Store.load();setS();st.restores++;act('폰 교체(백업·복원)');
@@ -140,7 +142,7 @@ function runUser(idx){
  st.xlsx={rows:X.txRows.length-1===ev.length,exp:Math.abs(sx-se)<ev.length*.01+5,months:X.monthRows.length-1};
  st.tx=ev.length;
  // 모든 화면을 한 번씩 그려서 깨진 값이 없는지 본다
- App.cursor=App.sel=App.dcursor='2036-12-15';const html=[...Object.values(TABS).map(f=>f()),...['day','week','year'].map(u=>{App.unit=u;return TABS.stats()}),...['menu','settings','rules','cats','backup','help','refunds','start'].map(k=>PAGES[k]({})),PAGES.acct({id:main}),PAGES.catList({id:'c_food'})];st.html=html.map((h,i)=>/NaN|undefined|Infinity|\[object/.test(h)?i:-1).filter(i=>i>=0);
+ App.cursor=App.sel=App.dcursor='2036-12-15';const html=[...Object.values(TABS).map(f=>f()),...['day','week','year'].map(u=>{App.unit=u;return TABS.stats()}),...['menu','settings','rules','cats','backup','help','refunds','start','hello'].map(k=>PAGES[k]({})),PAGES.acct({id:main}),PAGES.catList({id:'c_food'})];st.html=html.map((h,i)=>/NaN|undefined|Infinity|\[object/.test(h)?i:-1).filter(i=>i>=0);
  // ---- 10년 뒤 별도 실험 (복사본) ----
  const snap=Store.exportJSON();st.finalLen=JSON.stringify(Store.get()).length;fs.writeFileSync(`${OUT}/db_${idx}.json`,JSON.stringify(Store.get()));
  const k0=Store.balances();const mainB=k0[main].bal;const fl0=Store.flow('2027-01-01','2036-12-31');

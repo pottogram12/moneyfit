@@ -1,7 +1,7 @@
 """장부 나누기 테스트. 실제 화면과 IndexedDB에서 확인한다.
 사용법: python3 tests/books.py [앱 폴더] [무작위 사용자 수]"""
 import sys, os, json, threading, http.server, random
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 D = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.'); USERS = int(sys.argv[2]) if len(sys.argv) > 2 else 20
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=D, **k)
@@ -10,7 +10,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(tar
 R = []
 def check(n, ok, info=''): R.append((n, bool(ok))); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else info, flush=True)
 with sync_playwright() as p:
-    exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None); errs = []
+    exe = '/usr/bin/google-chrome'; b = through(p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)); errs = []
     def ctx(when='2027-03-10T12:00:00+09:00', w=390):
         c = b.new_context(viewport={'width': w, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True, accept_downloads=True); c.on('weberror', lambda e: errs.append(str(e.error))); pg = c.new_page(); pg.set_default_timeout(8000)
         if when: pg.clock.set_fixed_time(when)

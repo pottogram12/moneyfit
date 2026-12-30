@@ -21,28 +21,33 @@ const dateLink = (id, value, text) => `<label class="lnk pickdate">${text}<input
 function bindDate(el, on) { el.addEventListener('click', () => { try { el.showPicker(); } catch (e) { /* 기본 동작에 맡긴다 */ } }); el.addEventListener('change', on); }
 
 /* ============================================================ 지출·수입·이체 기록 */
-function openTx(id) { const t = Store.tx(id); if (!t) return; if ((t.sid && t.kind !== 'income') || t.kind === 'price') openStockTx(t); else if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') (t.peer ? moveForm : awayForm)(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
+// 이체의 수수료를 누르면 그 이체를 연다
+function openTx(id) { let t = Store.tx(id); if (!t) return; const up = t.feeOf && Store.tx(t.feeOf); if (up && up.kind === 'transfer') t = up; if ((t.sid && t.kind !== 'income') || t.kind === 'price') openStockTx(t); else if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') (t.peer ? moveForm : awayForm)(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id: t.id }); }
+// 수수료는 현금 쪽 계좌에서 빠진다: 살 때는 보내는 계좌, 팔 때는 받는 계좌
+const feePayer = (from, to) => (from && to && isInvest(from) && !isInvest(to) ? to : from);
 const NO_TO = '<option value="">옮길 다른 계좌가 없어요</option>';
 function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
-  if (!t && !open.length) { accountForm(null, () => txForm(opt)); return; }
+  if (!t && !open.length) { accountForm(null, true); return; }
   let recent, uses, past;             // 최근에 적은 순서, 카테고리마다 적은 횟수, 이름으로 카테고리를 고를 때 쓰는 표
   const load = () => {
-    const since = U.addDays(U.today(), -120); recent = S.txs.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).filter(x => !x.rid); uses = {}; past = {};
+    const since = U.addDays(U.today(), -120); recent = S.txs.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).filter(x => !x.rid && !x.feeOf); uses = {}; past = {};
     recent.forEach(x => { if (x.date >= since && x.categoryId) uses[x.categoryId] = (uses[x.categoryId] || 0) + 1; });
   };
   load();
   const lastAcct = k => { const x = recent.find(x => x.kind === k && Store.account(x.accountId) && !Store.account(x.accountId).archived); return opt.accountId || (x ? x.accountId : (open.find(a => a.type === 'cash') || open[0]).id); };
-  const catsOf = type => S.categories.filter(c => c.type === type && c.id !== 'i_refund').map((c, i) => ({ c, i })).sort((a, b) => (uses[b.c.id] || 0) - (uses[a.c.id] || 0) || a.i - b.i).map(x => x.c);
+  const catsOf = type => S.categories.filter(c => c.type === type && c.id !== 'i_refund').map((c, i) => ({ c, i })).sort((a, b) => (byHandOrder(type) ? 0 : (uses[b.c.id] || 0) - (uses[a.c.id] || 0)) || a.i - b.i).map(x => x.c);
 
   let kind = t ? (t.kind === 'refund' ? 'income' : t.kind) : opt.kind || 'expense', cat = t ? t.categoryId : null, picked = !!t, all = false;
   let chip = '', sums = [], auto = false, guessed = false, savedAt = -1e9;       // 고른 이름, 그 이름으로 자주 적은 금액, 금액을 이름에서 채웠는지, 이어서 저장한 때
   let back = !!t && (t.kind === 'refund' || (t.kind === 'income' && t.categoryId === 'i_refund')), take = !t || t.kind === 'refund';       // 환급인지, 지출에서 뺄지
+  const feeWas = t && t.kind === 'transfer' ? Store.feeOf(t.id) : null;
   const html = `<div class="rec"><div class="wood top">
       <div class="bar1"><div><button class="ib" data-close aria-label="닫기">${Icon.svg('left', 24, 2.4)}</button><h1 style="text-align:left"><small id="f_year"></small><span id="f_day"></span></h1></div>${dateLink('f_date', t ? t.date : opt.date || U.today(), '날짜 변경')}</div></div>
     <div class="blk"><div class="seg" role="group" id="f_kind">${[['expense', '지출'], ['income', '수입'], ['transfer', '이체']].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('')}</div>
       <div class="amt"><div class="between"><label for="f_amt" id="f_label"></label><span class="hint num" id="f_hint"></span>${t ? '' : '<button class="lnk" id="f_sms">문자 붙여넣기</button>'}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" placeholder="0" value="${t ? U.maskNumber(String(t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
-        <div id="f_freq" role="group" aria-label="자주 적는 이름"></div><div id="f_quick"></div></div></div>
+        <div id="f_freq" role="group" aria-label="자주 적는 이름"></div><div id="f_quick"></div>
+        <div id="f_feebox"><div class="between"><label for="f_fee">수수료</label><div class="sfx"><input id="f_fee" class="num" autocomplete="off" enterkeyhint="next" placeholder="없으면 비워 두기" value="${feeWas ? U.maskNumber(String(feeWas.amount), true) : ''}"><span class="u" id="f_feeu"></span></div></div><p class="hint num" id="f_feeh"></p></div></div></div>
     <div class="blk recb">
       <div class="field" style="margin-top:0"><label for="f_memo">메모</label><input id="f_memo" autocomplete="off" enterkeyhint="done" placeholder="점심 김밥" value="${t ? esc(t.memo) : ''}"></div>
       <div id="f_sug" role="group" aria-label="비슷한 이름"></div>
@@ -55,7 +60,7 @@ function txForm(opt = {}) {
     <div class="foot"><div class="row">${t ? '<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>' : '<button class="btn line more" data-x="more">저장하고 하나&nbsp;더</button>'}<button class="btn cta wood num" data-x="save"></button></div></div></div>`;
 
   openSheet(t ? '기록 고치기' : '기록', html, box => {
-    const q = s => box.querySelector(s), amt = q('#f_amt'), date = q('#f_date'), acct = q('#f_acct'), to = q('#f_to'), toAmt = q('#f_toamt'), memo = q('#f_memo');
+    const q = s => box.querySelector(s), amt = q('#f_amt'), date = q('#f_date'), acct = q('#f_acct'), to = q('#f_to'), toAmt = q('#f_toamt'), memo = q('#f_memo'), fee = q('#f_fee');
     acct.innerHTML = accountsFor(t ? t.accountId : lastAcct(kind));
     const curOf = id => { const f = farOf(id), a = f ? f.a : Store.account(id); return a ? a.currency : (t && t.currency) || 'KRW'; };
     const fillTo = v => { to.innerHTML = accountsFor(/^book:/.test(v || '') ? null : v, acct.value) + (t ? '' : otherAccounts(v)) || NO_TO; }; fillTo(t ? t.toAccountId : (recent.find(x => x.kind === 'transfer' && x.accountId === acct.value) || {}).toAccountId);
@@ -117,6 +122,14 @@ function txForm(opt = {}) {
       q('#f_quick').className = own ? 'freq' : 'quick';
       q('#f_quick').innerHTML = own ? sums.map(v => `<button class="chip num ${U.unmask(amt.value) === v ? 'on' : ''}" data-s="${v}">${cur === 'KRW' ? U.won(v) : U.fx(v, cur)}</button>`).join('') : [[1e3, '+1천'], [5e3, '+5천'], [1e4, '+1만'], [5e4, '+5만']].map(([v, n]) => `<button data-v="${v}">${n}</button>`).join('');
     }
+    // 이체 수수료: 이체 금액과 따로 빠지고, 지출로 적는다
+    const payer = () => feePayer(Store.account(acct.value), Store.account(to.value));
+    function paintFee(cur) {
+      const on = kind === 'transfer', v = U.unmask(amt.value), n = U.unmask(fee.value), a = payer(); q('#f_feebox').hidden = !on; if (!on) return;
+      const c = a ? a.currency : cur, sell = a && a.id !== acct.value, get = sell && c !== cur ? U.unmask(toAmt.value) : v, F = x => (c === 'KRW' ? U.won(x) : U.fx(x, c)); q('#f_feeu').textContent = unitOf(c); fee.inputMode = modeOf(c);
+      q('#f_feeh').innerHTML = n > 0 && a ? `${sell ? `${esc(a.name)}에 모두 <b>${F(Math.max(0, get - n))}</b> 들어와요` : `${esc(a.name)}에서 모두 <b>${F(v + n)}</b> 나가요`}. 수수료는 지출로 적어요.` : '';
+      q('#f_feeh').hidden = !(n > 0);
+    }
     function paintAmt() {
       const cur = curOf(acct.value), v = U.unmask(amt.value), r = Store.rate(cur);
       q('#f_unit').textContent = unitOf(cur); amt.inputMode = modeOf(cur); paintQuick(cur);
@@ -124,12 +137,13 @@ function txForm(opt = {}) {
       q('#f_hint').textContent = !v ? '' : cur === 'KRW' ? (S.settings.showKorean ? U.korean(v) : '') : r ? `약 ${U.won(v * r)}` : `${cur} 환율이 아직 없어요`;
       q('[data-x="save"]').textContent = v ? `${cur === 'KRW' ? U.won(v) : U.fx(v, cur)} 저장` : '저장';
       const tc = curOf(to.value), diff = kind === 'transfer' && tc !== cur; q('#f_toamtbox').hidden = !diff;
+      paintFee(cur);
       if (diff) { q('#f_tounit').textContent = unitOf(tc); toAmt.inputMode = modeOf(tc); toAmt.placeholder = v && r && Store.rate(tc) ? '약 ' + U.comma(v * r / Store.rate(tc), CURRENCIES[tc].digits) : '0'; }
     }
     function paint() {
       const d = date.value || U.today(); q('#f_year').textContent = d.slice(0, 4) + '년'; q('#f_day').textContent = fullDay(d);
       U.$$('[data-k]', q('#f_kind')).forEach(b => { b.classList.toggle('on', b.dataset.k === kind); b.setAttribute('aria-pressed', b.dataset.k === kind); });
-      q('#f_label').textContent = { expense: '지출 금액', income: '수입 금액', transfer: '이체 금액' }[kind];
+      q('#f_label').textContent = { expense: '지출 금액', income: '수입 금액', transfer: '이체 금액' }[kind]; if (kind === 'transfer') { const [x, y] = [acct.value, to.value].map(id => Store.account(id)); if (x && y && isInvest(x) !== isInvest(y)) q('#f_label').textContent = isInvest(y) ? '이체·매수 금액' : '이체·매도 금액'; }
       q('#f_acctl').textContent = { expense: '출금 계좌', income: '입금 계좌', transfer: '보내는 계좌' }[kind]; q('#f_tobox').hidden = kind !== 'transfer'; if (q('#f_asset_box')) q('#f_asset_box').hidden = kind === 'transfer' || (kind === 'income' && back);
       paintCats(); paintAmt(); paintFreq();
     }
@@ -149,10 +163,10 @@ function txForm(opt = {}) {
     memo.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); memo.blur(); } };
     // 자판이 올라오면 메모 칸과 비슷한 이름이 저장 단추에 가리지 않게 가운데로
     memo.onfocus = () => setTimeout(() => { if (document.activeElement === memo) memo.scrollIntoView({ block: 'center' }); }, 300);
-    amt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); memo.focus(); } };
+    amt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); (kind === 'transfer' ? fee : memo).focus(); } }; fee.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); memo.focus(); } };
     const byName = () => { const g = Quick.guess(memo.value, kind, catsOf(kind), past[kind] || (past[kind] = Quick.learn(recent, kind, catsOf(kind)))); cat = g ? g.id : null; guessed = !!g; paintCats(); paintFreq(); };
-    bindAmount(amt, { on: () => { auto = false; paintAmt(); if (kind === 'income' && back) paintBack(); } }); bindAmount(toAmt); bindDate(date, paint);
-    acct.onchange = () => { fillTo(to.value); paintAmt(); }; to.onchange = paintAmt;
+    bindAmount(amt, { on: () => { auto = false; paintAmt(); if (kind === 'income' && back) paintBack(); } }); bindAmount(toAmt, { on: paintAmt }); bindAmount(fee, { on: paintAmt }); bindDate(date, paint);
+    acct.onchange = () => { fillTo(to.value); paint(); }; to.onchange = paint;
 
     // 카드·은행 문자는 확인 화면에서 읽는다 (paste.js). 금액이나 메모 칸에 바로 붙여 넣어도 알아본다
     if (!t) { q('#f_sms').onclick = pasteNow; [amt, memo].forEach(x => { x.onpaste = e => { const s = e.clipboardData ? e.clipboardData.getData('text') : '', list = Quick.looks(s) ? Quick.any(s) : []; if (list.length) { e.preventDefault(); reviewSheet(list); } }; }); }
@@ -160,7 +174,7 @@ function txForm(opt = {}) {
     // 저장하고 하나 더: 창을 닫지 않고 날짜, 종류, 계좌를 그대로 둔 채 금액부터 다시 적는다
     function again(p) {
       S = Store.get(); if (App.tab === 'cal' && !App.pages.length) App.sel = p.date; load(); savedAt = performance.now();
-      amt.value = memo.value = toAmt.value = chip = backTx = ''; cat = backMonth = backCat = null; sums = []; picked = all = back = auto = guessed = false; take = true;
+      amt.value = memo.value = toAmt.value = fee.value = chip = backTx = ''; cat = backMonth = backCat = null; sums = []; picked = all = back = auto = guessed = false; take = true;
       paint(); if (q('#f_asset')) q('#f_asset').value = opt.asset || '';
       amt.focus(); (box.closest('.sp') || box).scrollTop = 0;
       const what = p.memo || (p.categoryId ? catName(Store.category(p.categoryId)) : '이체');
@@ -182,7 +196,8 @@ function txForm(opt = {}) {
         if (!far && (!Store.account(acct.value) || !Store.account(to.value)) && t) p.toAmount = t.toAmount;
         else if (tc !== cur) { p.toAmount = U.unmask(toAmt.value) || (Store.rate(cur) && Store.rate(tc) ? +(amount * Store.rate(cur) / Store.rate(tc)).toFixed(CURRENCIES[tc].digits) : 0); if (!p.toAmount) { toast('받는 금액을 적어 주세요'); toAmt.focus(); return; } }
       }
-      const far = kind === 'transfer' && farOf(p.toAccountId), end = () => (more ? again(p) : afterAdd(d)), done = () => { if (t && !far) saveTx(t, p); else if (!far) { Store.addTx(p); end(); } else if (Store.sendTo(far.book, far.a.id, p)) end(); else toast('받는 계좌를 다시 골라 주세요'); };
+      const far = kind === 'transfer' && farOf(p.toAccountId), end = () => (more ? again(p) : afterAdd(d)), feeAmt = kind === 'transfer' ? U.unmask(fee.value) : 0, pays = kind === 'transfer' ? payer() : null, setFee = id => { if (feeAmt > 0 || feeWas) Store.setFee(id, feeAmt, pays && pays.id, far ? far.a.name : acctName(pays && pays.id === p.toAccountId ? p.accountId : p.toAccountId)); };
+      const done = () => { if (t && !far) { Store.updateTx(t.id, p); setFee(t.id); closeSheets(); render(); savedToast('고쳤어요'); return; } const made = far ? Store.sendTo(far.book, far.a.id, p) : Store.addTx(p); if (!made) { toast('받는 계좌를 다시 골라 주세요'); return; } setFee(made.id); end(); };
       // 같은 날 평가금액을 먼저 적었다면, 그 금액에 이 돈이 이미 들어 있는지 물어본다
       const moved = !t || t.date !== d || t.accountId !== p.accountId || t.toAccountId !== p.toAccountId;
       const v = moved && [p.accountId, p.toAccountId].filter(Boolean).map(id => Store.valuedOn(id, d)).find(Boolean);
@@ -222,7 +237,7 @@ function moveForm(t) {
 
 /* ============================================================ 장부 */
 const totalOf = () => Store.totalKRWAt(U.today()).total;
-const woodDot = w => { const x = WOODS.find(k => k[0] === w) || WOODS[0]; return `<i class="wdot wood" data-wood="${x[0]}"></i>`; };
+const woodDot = w => `<i class="wdot wood" data-wood="${themeOf(w)[0]}"></i>`;
 async function booksSheet() {
   if (!multi()) { bookForm(); return; }
   try { await Store.refreshOthers(); } catch (e) { /* 들고 있던 내용으로 보여준다 */ }
@@ -250,12 +265,12 @@ function bookForm(id) {
     ${!b && single ? '<div class="field"><label for="b_first">지금 쓰는 장부의 이름</label><input id="b_first" autocomplete="off" maxlength="20" value="개인"></div>' : ''}
     ${b ? '' : `<div class="field"><div class="lab">새 장부의 종류</div><div class="seg" role="group" id="b_kind">${Object.entries(BOOK_KINDS).map(([k, x]) => `<button data-k="${k}">${x.name}</button>`).join('')}</div><p class="hint" id="b_hint"></p></div>`}
     <div class="field"><label for="b_name">${b ? '이름' : '새 장부의 이름'}</label><input id="b_name" autocomplete="off" maxlength="20" value="${b ? esc(b.name) : ''}"></div>
-    <div class="field"><div class="lab">나무 색</div><div class="wpick" role="group">${WOODS.map(([k, n]) => `<button data-w="${k}" aria-label="${n}">${woodDot(k)}</button>`).join('')}</div><p class="hint">장부마다 다르게 고르면 어느 장부인지 바로 알 수 있어요.</p></div>
+    <div class="field"><div class="lab">테마</div><button class="li nav" data-x="theme"><span id="b_dot"></span><span class="t" id="b_theme"></span>${Icon.svg('next', 18, 2)}</button><p class="hint">장부마다 다르게 고르면 어느 장부인지 바로 알 수 있어요.</p></div>
     <div class="foot"><div class="row">${b && !single ? '<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>' : ''}<button class="btn cta wood" data-x="save">${b ? '저장' : '만들기'}</button></div></div>`, box => {
     const q = s => box.querySelector(s), name = q('#b_name');
-    const paint = () => { U.$$('[data-w]', box).forEach(x => { const on = x.dataset.w === wood; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (b) return; U.$$('[data-k]', box).forEach(x => { const on = x.dataset.k === kind; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); q('#b_hint').textContent = BOOK_KINDS[kind].hint; if (!named) name.value = kind === 'me' ? '' : BOOK_KINDS[kind].name; name.placeholder = '생활비, 적금 모으기'; };
+    const paint = () => { q('#b_dot').innerHTML = woodDot(wood); q('#b_theme').textContent = themeOf(wood)[1]; if (b) return; U.$$('[data-k]', box).forEach(x => { const on = x.dataset.k === kind; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); q('#b_hint').textContent = BOOK_KINDS[kind].hint; if (!named) name.value = kind === 'me' ? '' : BOOK_KINDS[kind].name; name.placeholder = '생활비, 적금 모으기'; };
     if (!b) q('#b_kind').onclick = e => { const x = e.target.closest('[data-k]'); if (x) { kind = x.dataset.k; wood = BOOK_KINDS[kind].wood || 'cherry'; paint(); } };
-    name.oninput = () => { named = !!name.value.trim(); }; U.$$('[data-w]', box).forEach(x => { x.onclick = () => { wood = x.dataset.w; paint(); }; });
+    name.oninput = () => { named = !!name.value.trim(); }; q('[data-x="theme"]').onclick = () => themeSheet(wood, k => { wood = k; paint(); });
     let busy = false;
     q('[data-x="save"]').onclick = async () => {
       const n = name.value.trim(), first = q('#b_first') ? q('#b_first').value.trim() || '개인' : null; if (busy) return; if (!n) { toast('장부 이름을 적어 주세요'); name.focus(); return; }
@@ -292,7 +307,16 @@ PAGES.all = () => {
 };
 
 /* ============================================================ 계좌 */
-function accountForm(id, then) {
+// chain: 처음 등록할 때. 저장하면 또 다른 통장을 등록할지 묻고, 다 했으면 첫 화면으로 간다
+function moreAccounts() {
+  const st = Store.balances();
+  openSheet('또 다른 통장을 등록할까요?', `<div style="margin:2px 0 22px">${facts(S.accounts.map(a => [esc(a.name), U.fx(st[a.id].bal, a.currency), st[a.id].bal < 0 ? 'red' : '']))}</div>
+    <div class="row"><button class="btn line" data-x="no">아니요</button><button class="btn cta wood" data-x="yes">예</button></div>`, box => {
+    box.querySelector('[data-x="yes"]').onclick = () => { closeSheet(); accountForm(null, true); };
+    box.querySelector('[data-x="no"]').onclick = () => { home('cal'); toast(`통장 ${S.accounts.length}개를 등록했어요`); };
+  });
+}
+function accountForm(id, chain = !id && !S.accounts.length) {
   const a = id ? Store.account(id) : null, st = a && Store.balances()[id], used = a && S.txs.some(t => t.accountId === id || t.toAccountId === id), debt0 = a && a.type === 'debt', openShown = a ? (debt0 ? -a.opening || 0 : a.opening) : 0;
   let type = a ? a.type : 'cash', include = a ? a.include !== false : true;
   openSheet(a ? '계좌 고치기' : S.accounts.length ? '계좌 추가' : '통장부터 등록할게요', `
@@ -310,7 +334,7 @@ function accountForm(id, then) {
     const q = s => box.querySelector(s), cur = q('#a_cur');
     const paint = () => {
       U.$$('#a_types .chip', box).forEach(b => { b.classList.toggle('on', b.dataset.t === type); b.setAttribute('aria-pressed', b.dataset.t === type); });
-      q('#a_basisbox').hidden = !isInvest({ type }); q('#a_basisl').textContent = kindOf({ type }).basis || ''; q('#a_name').placeholder = { cash: '생활비 통장', save: '정기예금', invest: '국내 주식', bond: '국채 10년', estate: '우리 집, 전세 보증금', pension: '연금저축', other: '자동차, 금', debt: '신용카드, 전세 대출', point: '네이버페이' }[type]; q('#a_u1').textContent = q('#a_u2').textContent = unitOf(cur.value);
+      q('#a_basisbox').hidden = !isInvest({ type }); q('#a_basisl').textContent = kindOf({ type }).basis || ''; q('#a_name').placeholder = { cash: '생활비 통장', save: '정기예금, 주택청약', invest: '국내 주식', bond: '국채 10년', estate: '우리 집, 전세 보증금', pension: '연금저축', other: '자동차, 금', debt: '신용카드, 전세 대출', point: '네이버페이' }[type]; q('#a_u1').textContent = q('#a_u2').textContent = unitOf(cur.value);
       q('#a_bal').inputMode = a ? 'text' : modeOf(cur.value);
       q('#a_ball').textContent = type === 'debt' ? (a ? '처음 등록한 갚을 금액' : '지금 갚아야 할 금액') : isInvest({ type }) ? (a ? '처음 등록한 금액' : '지금 얼마인가요?') : a ? '처음 등록한 잔액' : '지금 들어 있는 돈';
       q('#a_balh').textContent = a ? `지금 금액은 ${U.fx(type === 'debt' ? -st.bal || 0 : st.bal, a.currency)}이에요. 처음 금액을 고치면 지금 금액도 함께 바뀌어요.` : type === 'debt' ? '빼기 표시 없이 금액만 적어 주세요. 총자산에서 저절로 빠져요.' : '모르면 비워 두고 나중에 고쳐도 돼요.';
@@ -327,8 +351,8 @@ function accountForm(id, then) {
       if (a && a.term && type !== 'save') p.term = null; if (a && a.bond && type !== 'bond') p.bond = null; if (a && a.est && type !== 'estate') p.est = null;
       const made = a ? null : Store.addAccount(p); if (a) Store.updateAccount(a.id, p);
       closeSheet(); render();
-      if (then) then(); else savedToast(a ? '저장했어요' : '등록했어요');
-      if (made && !then) ({ save: termForm, bond: bondForm, estate: estForm }[made.type] || (() => {}))(made.id);
+      if (chain) moreAccounts(); else savedToast(a ? '저장했어요' : '등록했어요');
+      if (made) ({ save: termForm, bond: bondForm, estate: estForm }[made.type] || (() => {}))(made.id);
       if (!a && p.currency !== 'KRW' && !Store.rate(p.currency)) ratesForm();
     };
     if (a) q('[data-x="del"]').onclick = () => removeAccountSheet(id); if (a && multi()) q('[data-x="mv"]').onclick = () => moveAccountSheet(id);
@@ -346,17 +370,24 @@ function removeAccountSheet(id) {
     box.querySelector('[data-x="del"]').onclick = () => { Store.removeAccount(id); leave('지웠어요'); };
   });
 }
+// 예금·적금 화면의 만기와 이자. 만기가 없거나 이율을 적지 않았으면 아는 것만 보여준다
+function termFacts(a, bal, ripe, F) {
+  const t = a.term, p = Term.plan(a, bal), now = Term.rateOn(t, U.today()), y = Term.yearly(a, bal), rate = now > 0 && ['지금 이율', `연 ${now}%`];
+  if (!t.end) return facts([['만기', '없음'], rate, y && ['1년 이자¹', `약 +${F(y.net)}`]]) + (y ? '<p class="hint">¹ 지금 잔액과 이율이 그대로일 때, 세금을 뺀 금액</p>' : '');
+  const end = ['만기일', `${U.fmtDay(t.end)}${ripe ? '' : `, ${U.comma(U.daysBetween(U.today(), t.end))}일 남음`}`];
+  return p.known ? facts([['만기에 받을 돈', F(p.total)], end, [`이자 (${t.rates ? '지금 ' : ''}연 ${now}%)`, `+${F(p.gross)}`], p.tax && ['세금', `-${F(p.tax)}`]]) : facts([end, rate]);
+}
 const wroteOn = d => { const w = U.relDays(d); return `${w}${w.endsWith('전') ? '에' : ''} 적은 금액`; };
 PAGES.acct = p => {
   const r = assetRows().find(x => x.a.id === p.id); if (!r) return subTop('계좌');
   const special = assetPage(r, p); if (special) return special;
-  const a = r.a, kind = kindOf(a), plan = r.bal > 0 ? Term.plan(a, r.bal) : null, ripe = Term.isDue(a, r.bal), inv = isInvest(a), fx = a.currency !== 'KRW', list = Store.txsIn('0000', '9999').filter(t => t.accountId === a.id || t.toAccountId === a.id), F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), max = p.max || 30;
+  const a = r.a, kind = kindOf(a), ripe = Term.isDue(a, r.bal), inv = isInvest(a), fx = a.currency !== 'KRW', list = Store.txsIn('0000', '9999').filter(t => t.accountId === a.id || t.toAccountId === a.id), F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), max = p.max || 30;
   return `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', '뒤로')}<h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', '계좌 고치기', `data-id="${esc(a.id)}"`)}</div></div>
     <div class="blk"><div class="hero"><span>${a.bank ? esc(a.bank) + ' ' : ''}${a.type === 'debt' ? '갚을 돈' : kind.value || '잔액'}</span><b class="big num ${r.krw < 0 ? 'red' : ''}">${fx ? F(r.bal) : won(r.bal)}</b>${fx ? `<p class="say num">${r.noRate ? '환율을 적으면 원화로 보여드려요.' : `약 ${won(r.krw)}`}</p>` : ''}</div>
-      ${plan ? facts([['만기에 받을 돈', F(plan.total)], ['만기일', `${U.fmtDay(a.term.end)}${ripe ? '' : `, ${U.comma(U.daysBetween(U.today(), a.term.end))}일 남음`}`], [`이자 (연 ${a.term.rate}%)`, `+${F(plan.gross)}`], plan.tax && ['세금', `-${F(plan.tax)}`]]) : ''}${inv && (r.bal || r.sold) ? facts([
+      ${a.term && r.bal > 0 ? termFacts(a, r.bal, ripe, F) : ''}${inv && (r.bal || r.sold) ? facts([
         r.basis && r.bal && Math.abs(r.gain) >= .005 && [kind.basis, F(r.basis)], r.basis && r.bal && Math.abs(r.gain) >= .005 && [`${kind.basis}보다`, `${r.gain >= 0 && !hidden() ? '+' : ''}${F(r.gain)}${hidden() ? '' : ` (${r.gain >= 0 ? '+' : ''}${(r.gain / Math.abs(r.basis) * 100).toFixed(1)}%)`}`],
         r.sold && [`팔아서 ${r.sold > 0 || hidden() ? '얻은 이익' : '본 손실'}`, F(Math.abs(r.sold))], r.bal && ['금액을 적은 날', U.relDays(r.last)]]) : ''}
-    <div class="row acts">${a.archived ? `<button class="btn cta wood" data-act="unhide" data-id="${esc(a.id)}">다시 꺼내기</button>` : `${inv ? `<button class="btn cta wood" data-act="value" data-id="${esc(a.id)}">${kind.value} 갱신</button><button class="btn line" data-act="sell" data-id="${esc(a.id)}">매도 기록</button>` : `${ripe ? `<button class="btn cta wood" data-act="mature" data-id="${esc(a.id)}">만기 처리</button>` : `<button class="btn cta wood" data-act="addTo" data-id="${esc(a.id)}">기록</button>`}<button class="btn line" data-act="adjust" data-id="${esc(a.id)}">잔액 맞추기</button>`}`}</div>${a.type === 'save' && !a.archived ? `<button class="lnk mid" data-act="term" data-id="${esc(a.id)}">만기·이자 ${a.term ? '고치기' : '정하기'}</button>` : ''}${a.type === 'bond' && !a.archived ? `<button class="lnk mid" data-act="bond" data-id="${esc(a.id)}">이자·만기 정하기</button>` : ''}</div>${kind.lots && !a.archived ? `<div class="blk"><h2>종목</h2><p>종목마다 수량과 평균 가격을 적어 두면 무엇이 얼마나 올랐는지 보여드리고, 팔 때 번 돈도 계산해 드려요.</p><button class="btn line" style="width:100%;margin-top:18px" data-act="lots" data-id="${esc(a.id)}">종목별로 관리하기</button></div>` : ''}
+    <div class="row acts">${a.archived ? `<button class="btn cta wood" data-act="unhide" data-id="${esc(a.id)}">다시 꺼내기</button>` : `${inv ? `<button class="btn cta wood" data-act="value" data-id="${esc(a.id)}">${kind.value} 갱신</button><button class="btn line" data-act="sell" data-id="${esc(a.id)}">매도 기록</button>` : `${ripe ? `<button class="btn cta wood" data-act="mature" data-id="${esc(a.id)}">만기 처리</button>` : `<button class="btn cta wood" data-act="addTo" data-id="${esc(a.id)}">기록</button>`}<button class="btn line" data-act="adjust" data-id="${esc(a.id)}">잔액 맞추기</button>`}`}</div>${a.type === 'save' && !a.archived ? linkRow([['term', `data-id="${esc(a.id)}"`, `만기·이자 ${a.term ? '고치기' : '정하기'}`], !ripe && r.bal > 0 && ['mature', `data-id="${esc(a.id)}"`, '해지 기록']]) : ''}${a.type === 'bond' && !a.archived ? `<button class="lnk mid" data-act="bond" data-id="${esc(a.id)}">이자·만기 정하기</button>` : ''}</div>${kind.lots && !a.archived ? `<div class="blk"><h2>종목</h2><p>종목마다 수량과 평균 가격을 적어 두면 무엇이 얼마나 올랐는지 보여드리고, 팔 때 번 돈도 계산해 드려요.</p><button class="btn line" style="width:100%;margin-top:18px" data-act="lots" data-id="${esc(a.id)}">종목별로 관리하기</button></div>` : ''}
     <div class="blk list">${list.length ? ledger(list, a, max) + (list.length > max ? '<button class="lnk" data-act="acctMore">더 보기</button>' : '') : '<p class="empty">아직 기록이 없어요.</p>'}</div>`;
 };
 
@@ -414,37 +445,51 @@ function sellForm(accountId, t) {
 /* ============================================================ 예금·적금 만기 */
 function termForm(id) {
   const a = Store.account(id); if (!a) return;
-  const old = a.term, bal = Math.max(0, Store.balances()[id].bal), F = n => U.fx(n, a.currency), to = sameCur(a), start0 = old ? old.start : a.openingDate || U.today();
-  let mode = old ? old.mode : 'deposit', auto = old ? old.auto : false;
+  const old = a.term, bal = Math.max(0, Store.balances()[id].bal), F = n => U.fx(n, a.currency), to = sameCur(a), start0 = old ? old.start : a.openingDate || U.today(), was = (old && old.rate) || 0;
+  let mode = old ? old.mode : /청약|적금/.test(a.name) ? 'saving' : 'deposit', auto = old ? old.auto : false, open = old ? !old.end : /청약|파킹|CMA/i.test(a.name), rates = old && old.rates ? old.rates.slice() : null, fix = false, one = was;
   const custom = old && ![15.4, 0].includes(old.tax);
-  openSheet('만기와 이자', `<div class="seg soft" role="group" id="t_mode" style="margin-top:4px"><button data-k="deposit">한 번에 맡김</button><button data-k="saving">다달이 넣음</button></div>
-    <div class="field" id="t_monthbox"><label for="t_month">다달이 넣는 돈</label><div class="sfx"><input id="t_month" class="num" inputmode="${modeOf(a.currency)}" autocomplete="off" placeholder="0" value="${old && old.monthly ? U.maskNumber(String(old.monthly), true) : ''}"><span class="u">${unitOf(a.currency)}</span></div></div>
-    <div class="field"><label for="t_rate">연 이율</label><div class="sfx"><input id="t_rate" class="num" inputmode="decimal" autocomplete="off" placeholder="3.0" value="${old ? old.rate : ''}"><span class="u">%</span></div></div>
+  openSheet('만기와 이자', `<p class="dim" style="margin:2px 0 14px">모르는 칸은 비워 두고 저장해도 돼요.</p><div class="seg soft" role="group" id="t_mode"><button data-k="deposit">한 번에 맡김</button><button data-k="saving">나눠서 넣음</button></div>
+    <div class="field" id="t_monthbox"><label for="t_month">다달이 넣는 돈</label><div class="sfx"><input id="t_month" class="num" inputmode="${modeOf(a.currency)}" autocomplete="off" placeholder="정해지지 않았으면 비워 두기" value="${old && old.monthly ? U.maskNumber(String(old.monthly), true) : ''}"><span class="u">${unitOf(a.currency)}</span></div></div>
     <div class="field"><label for="t_start">시작한 날</label><input type="date" id="t_start" value="${start0}"></div>
-    <div class="field"><label for="t_end">만기일</label><input type="date" id="t_end" value="${old ? old.end : U.addMonths(start0, 12)}"><div class="chips" id="t_len" style="margin-top:8px">${[[6, '6개월'], [12, '1년'], [24, '2년'], [36, '3년']].map(([n, w]) => `<button class="chip" data-n="${n}">${w}</button>`).join('')}</div></div>
-    <div class="field"><label for="t_to">만기에 받을 통장</label><select id="t_to">${toOptions(to, old ? old.to : (to[0] || {}).id, '그때 고르기')}</select></div>
-    <div class="set"><span class="t">만기일에 저절로 기록<small>끄면 만기일에 금액을 확인하고 기록해요</small></span><button class="toggle" id="t_auto" role="switch" aria-label="만기일에 저절로 기록"></button></div>
+    <div class="field"><div class="lab">만기</div><div class="seg soft" role="group" id="t_open"><button data-o="0">있음</button><button data-o="1">없음</button></div><p class="hint" id="t_openh">주택청약종합저축, 파킹통장¹처럼 만기가 없는 통장이에요.<br>¹ 언제든 넣고 뺄 수 있고 날마다 이자가 붙는 통장</p></div>
+    <div id="t_endbox"><div class="field"><label for="t_end">만기일</label><input type="date" id="t_end" value="${old && old.end ? old.end : U.addMonths(start0, 12)}"><div class="chips" id="t_len" style="margin-top:8px">${[[6, '6개월'], [12, '1년'], [24, '2년'], [36, '3년']].map(([n, w]) => `<button class="chip" data-n="${n}">${w}</button>`).join('')}</div></div></div>
+    <div class="field"><label for="t_rate">연 이율</label><div class="sfx"><input id="t_rate" class="num" inputmode="decimal" autocomplete="off" placeholder="모르면 비워 두기" value="${was || ''}"><span class="u">%</span></div><div id="t_hist"></div></div>
+    <div class="note" id="t_chg" style="margin-top:12px"><b>이율이 언제 바뀌었나요?</b><div class="seg soft" role="group" id="t_fix" style="margin-top:12px;background:#fff"><button data-f="0">날짜 적기</button><button data-f="1">잘못 적어서 고침</button></div><input type="date" id="t_from" value="${U.today()}" aria-label="이율이 바뀐 날" style="margin-top:10px"></div>
+    <div id="t_tobox"><div class="field"><label for="t_to">만기에 받을 통장</label><select id="t_to">${toOptions(to, old ? old.to : (to[0] || {}).id, '그때 고르기')}</select></div>
+    <div class="set"><span class="t">만기일에 저절로 기록<small>끄면 만기일에 금액을 확인하고 기록해요</small></span><button class="toggle" id="t_auto" role="switch" aria-label="만기일에 저절로 기록"></button></div></div>
     <details class="more" ${old && (custom || old.tax === 0 || old.comp === 'compound') ? 'open' : ''}><summary>세금과 이자 방식</summary>
       <div class="field"><label for="t_tax">이자에서 떼는 세금</label><select id="t_tax"><option value="15.4">일반 15.4%</option><option value="0" ${old && old.tax === 0 ? 'selected' : ''}>비과세 0%</option><option value="x" ${custom ? 'selected' : ''}>직접 적기</option></select></div>
       <div class="field" id="t_taxbox"><label for="t_taxv">세율</label><div class="sfx"><input id="t_taxv" class="num" inputmode="decimal" autocomplete="off" placeholder="5.0" value="${custom ? old.tax : ''}"><span class="u">%</span></div></div>
       <div class="field"><label for="t_comp">이자 방식</label><select id="t_comp"><option value="simple">단리¹</option><option value="compound" ${old && old.comp === 'compound' ? 'selected' : ''}>월복리²</option></select><p class="hint">¹ 원금에만 이자가 붙는 방식<br>² 다달이 붙은 이자에도 다시 이자가 붙는 방식</p></div></details>
     <div class="note num" id="t_sum" style="margin-top:20px"></div>
-    <div class="foot"><div class="row">${old ? '<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>' : ''}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
-    const q = s => box.querySelector(s), val = s => Number(String(q(s).value).replace(/[^\d.]/g, '')) || 0;
-    const read = () => ({ mode, start: q('#t_start').value, end: q('#t_end').value, rate: val('#t_rate'), comp: q('#t_comp').value, tax: q('#t_tax').value === 'x' ? val('#t_taxv') : Number(q('#t_tax').value), monthly: mode === 'saving' ? U.unmask(q('#t_month').value) : 0, to: q('#t_to').value || null, auto: auto && !!q('#t_to').value });
+    <div class="foot"><div class="row">${old ? '<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>' : '<button class="btn line" data-close style="flex:.6 1 0">나중에</button>'}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
+    const q = s => box.querySelector(s), val = s => Number(String(q(s).value).replace(/[^\d.]/g, '')) || 0, last = () => (rates ? rates[rates.length - 1].rate : one), changed = () => last() > 0 && val('#t_rate') > 0 && val('#t_rate') !== last();
+    // 이율을 새로 적었으면: 바뀐 날을 적은 때는 옛 이율을 남겨 두고, 잘못 적은 것이면 그 자리를 고친다
+    const history = () => {
+      const r = val('#t_rate'), from = q('#t_from').value || U.today(); if (!(r > 0)) return null; if (!changed()) return rates; if (fix) return rates && [...rates.slice(0, -1), { ...rates[rates.length - 1], rate: r }];
+      const kept = (rates || [{ from: q('#t_start').value, rate: last() }]).filter((x, i) => !i || x.from < from); return from > q('#t_start').value ? [...kept, { from, rate: r }] : null;
+    };
+    const read = () => { const v = { mode, start: q('#t_start').value, end: open ? null : q('#t_end').value, rate: val('#t_rate') || null, rates: history(), comp: q('#t_comp').value, tax: q('#t_tax').value === 'x' ? val('#t_taxv') : Number(q('#t_tax').value), monthly: mode === 'saving' ? U.unmask(q('#t_month').value) : 0, to: open ? null : q('#t_to').value || null }; return { ...v, auto: auto && !!v.to && Term.enough(v) }; };
+    const segs = (at, key, on) => U.$$(`[data-${key}]`, q(at)).forEach(b => { const y = b.dataset[key] === on; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); });
     const paint = () => {
-      U.$$('[data-k]', q('#t_mode')).forEach(b => { const on = b.dataset.k === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      segs('#t_mode', 'k', mode); segs('#t_open', 'o', open ? '1' : '0'); segs('#t_fix', 'f', fix ? '1' : '0');
       q('#t_monthbox').hidden = mode !== 'saving'; q('#t_taxbox').hidden = q('#t_tax').value !== 'x'; q('#t_auto').classList.toggle('on', auto); q('#t_auto').setAttribute('aria-checked', auto);
+      q('#t_endbox').hidden = q('#t_tobox').hidden = open; q('#t_openh').hidden = !open; q('#t_chg').hidden = !changed(); q('#t_from').hidden = fix;
+      q('#t_hist').innerHTML = rates ? `<dl class="facts num" style="margin-top:10px">${rates.map((x, i) => `<div><dt>${i ? `${U.fmtDay(x.from)}부터` : '처음'}</dt><dd>${x.rate}%${i ? ` <button class="lnk" data-r="${i}" style="margin-left:10px" aria-label="${U.fmtDay(x.from)}부터 ${x.rate}% 지우기">지우기</button>` : ''}</dd></div>`).join('')}</dl>` : '';
       const v = read(); U.$$('[data-n]', box).forEach(b => b.classList.toggle('on', !!v.start && U.addMonths(v.start, +b.dataset.n) === v.end));
-      const ok = v.start && v.end && v.end > v.start && v.rate > 0 && (mode === 'saving' ? v.monthly > 0 : bal > 0), p = ok ? Term.calc(v, bal, (CURRENCIES[a.currency] || {}).digits || 0) : null;
-      q('#t_sum').innerHTML = p ? `<b class="t3">만기에 ${F(p.total)}</b><br>${mode === 'saving' ? `${p.count}번 넣은 ` : ''}원금 ${F(p.put)}, 이자 ${F(p.gross)}${p.tax ? `, 세금 ${F(p.tax)}` : ''}<br>은행이 주는 금액과 조금 다를 수 있어요.` : v.start && v.end && v.end <= v.start ? '만기일이 시작한 날보다 뒤여야 해요.' : mode === 'deposit' && !bal ? '맡긴 돈이 0원이에요. 이 계좌로 이체를 적으면 계산해 드려요.' : '이율을 적으면 만기에 받을 돈을 계산해 드려요.';
+      const c = Term.clean(v), p = c && c.end && (mode === 'saving' || bal > 0) ? Term.calc(c, bal, digitsOf(a)) : null, y = c && !c.end ? Term.yearly({ ...a, term: c }, bal) : null, sum = q('#t_sum');
+      sum.innerHTML = p && p.known ? `<b class="t3">만기에 ${F(p.total)}</b><br>${mode === 'saving' ? `${p.count}번 넣은 ` : ''}원금 ${F(p.put)}, 이자 ${F(p.gross)}${p.tax ? `, 세금 ${F(p.tax)}` : ''}<br>은행이 주는 금액과 조금 다를 수 있어요.` : y ? `<b class="t3">1년에 이자 약 ${F(y.net)}</b><br>지금 잔액과 이율이 그대로일 때, 세금을 뺀 금액이에요.`
+        : v.start && v.end && v.end <= v.start ? '만기일이 시작한 날보다 뒤여야 해요.' : v.rate > 100 ? '이율을 확인해 주세요.' : v.rate > 0 && mode === 'deposit' && !bal ? '맡긴 돈이 0원이에요. 이 계좌로 이체를 적으면 이자를 계산해 드려요.' : v.rate > 0 && !open && mode === 'saving' ? '다달이 넣는 돈을 적으면 만기에 받을 돈을 계산해 드려요.' : ''; sum.hidden = !sum.innerHTML;
     };
     q('#t_mode').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { mode = b.dataset.k; paint(); } };
+    q('#t_open').onclick = e => { const b = e.target.closest('[data-o]'); if (b) { open = b.dataset.o === '1'; paint(); } };
+    q('#t_fix').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { fix = b.dataset.f === '1'; paint(); } };
+    q('#t_hist').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; rates = rates.filter((x, i) => i !== +b.dataset.r); const r = rates[rates.length - 1].rate; if (rates.length < 2) { one = r; rates = null; } q('#t_rate').value = r; paint(); };
     q('#t_len').onclick = e => { const b = e.target.closest('[data-n]'); if (b && q('#t_start').value) { q('#t_end').value = U.addMonths(q('#t_start').value, +b.dataset.n); paint(); } };
-    q('#t_auto').onclick = () => { if (!auto && !q('#t_to').value) { toast('만기에 받을 통장을 먼저 골라 주세요'); return; } auto = !auto; paint(); };
-    bindAmount(q('#t_month'), { on: paint }); ['#t_rate', '#t_taxv'].forEach(s => { q(s).oninput = paint; }); ['#t_start', '#t_end', '#t_tax', '#t_comp', '#t_to'].forEach(s => { q(s).onchange = paint; });
+    q('#t_auto').onclick = () => { if (!auto && !q('#t_to').value) { toast('만기에 받을 통장을 먼저 골라 주세요'); return; } if (!auto && !Term.enough(read())) { toast(val('#t_rate') > 0 ? '다달이 넣는 돈을 적어야 저절로 기록할 수 있어요' : '이율을 적어야 저절로 기록할 수 있어요'); return; } auto = !auto; paint(); };
+    bindAmount(q('#t_month'), { on: paint }); ['#t_rate', '#t_taxv'].forEach(s => { q(s).oninput = paint; }); ['#t_start', '#t_end', '#t_tax', '#t_comp', '#t_to', '#t_from'].forEach(s => { q(s).onchange = paint; });
     q('[data-x="save"]').onclick = () => {
-      const v = Term.clean(read()); if (!v) { toast('날짜와 이율을 확인해 주세요'); return; } if (!(v.rate > 0)) { toast('이율을 적어 주세요'); q('#t_rate').focus(); return; } if (v.mode === 'saving' && !(v.monthly > 0)) { toast('다달이 넣는 돈을 적어 주세요'); q('#t_month').focus(); return; }
+      const v = Term.clean(read()); if (!v) { toast(val('#t_rate') > 100 ? '이율을 확인해 주세요' : '날짜를 확인해 주세요'); return; }
       Store.updateAccount(id, { term: v }); closeSheet(); runDue(); render(); savedToast('저장했어요');
     };
     if (old) q('[data-x="del"]').onclick = () => { Store.updateAccount(id, { term: null }); closeSheet(); render(); savedToast('만기 정보를 지웠어요'); };
@@ -452,46 +497,47 @@ function termForm(id) {
   });
 }
 // 만기 기록: 이자는 수입으로, 통장으로 받은 돈은 이체로 적는다. again이 있으면 그 자리에서 다시 맡긴다
-function settle(a, { net, to, date, again }) {
+function settle(a, { net, to, date, again, early }) {
   const cur = a.currency, base = { date, currency: cur, rate: Store.rateAt(cur, date) || 1, accountId: a.id }, bal = Store.balances()[a.id].bal, move = (amount, memo) => Store.addTx({ ...base, kind: 'transfer', amount, toAccountId: to, categoryId: null, memo });
   if (net > 0) Store.addTx({ ...base, kind: 'income', amount: net, categoryId: Store.category('i_interest') ? 'i_interest' : 'i_etc', memo: `${a.name} 이자` });
-  if (again) { if (to && net > 0) move(net, `${a.name} 이자`); Store.updateAccount(a.id, { term: { ...a.term, start: date, end: again.end, rate: again.rate } }); }
-  else { move(+(bal + net).toFixed(2), `${a.name} 만기`); Store.updateAccount(a.id, { term: null, archived: true }); }
+  if (again) { if (to && net > 0) move(net, `${a.name} 이자`); Store.updateAccount(a.id, { term: { ...a.term, start: date, end: again.end, rate: again.rate, rates: undefined } }); }
+  else { move(+(bal + net).toFixed(2), `${a.name} ${early ? '해지' : '만기'}`); Store.updateAccount(a.id, { term: null, archived: true }); }
 }
 // 다달이 넣기로 한 돈과 계좌 잔액이 다르면 빠뜨린 기록이 있다는 뜻이다
 const missed = (a, bal, p) => a.term.mode === 'saving' && Math.abs(bal - p.put) > .004;
 // 저절로 기록하기로 한 만기. 받을 통장이 없어졌거나 잔액이 맞지 않으면 건너뛰고 직접 확인하게 한다
 function autoMature() {
   const done = [], bal = Store.balances();
-  S.accounts.filter(a => a.term && a.term.auto && Term.isDue(a, bal[a.id].bal)).forEach(a => { const to = Store.account(a.term.to); if (!to || to.archived || to.currency !== a.currency) return; const p = Term.plan(a, bal[a.id].bal); if (missed(a, bal[a.id].bal, p)) return; settle(a, { net: p.net, to: to.id, date: a.term.end }); done.push([a.name, to.name]); });
+  S.accounts.filter(a => a.term && a.term.auto && Term.isDue(a, bal[a.id].bal)).forEach(a => { const to = Store.account(a.term.to); if (!to || to.archived || to.currency !== a.currency) return; const p = Term.plan(a, bal[a.id].bal); if (!p.known || missed(a, bal[a.id].bal, p)) return; settle(a, { net: p.net, to: to.id, date: a.term.end }); done.push([a.name, to.name]); });
   return done;
 }
+// 만기 처리. 만기 전이거나 만기가 없는 통장이면 해지로 적는다
 function matureForm(id) {
-  const a = Store.account(id); if (!a || !a.term) return;
-  const bal = Store.balances()[id].bal, p = Term.plan(a, bal), F = n => U.fx(n, a.currency), to = sameCur(a), len = Term.months(a.term.start, a.term.end), span = d => (len.whole ? U.addMonths(d, len.n) : U.addDays(d, U.daysBetween(a.term.start, a.term.end)));
+  const a = Store.account(id); if (!a) return;
+  const bal = Store.balances()[id].bal, t = a.term || {}, early = !Term.isDue(a, bal), p = !early && Term.plan(a, bal), known = !!p && p.known, F = n => U.fx(n, a.currency), to = sameCur(a), len = early ? null : Term.months(t.start, t.end), span = d => (len.whole ? U.addMonths(d, len.n) : U.addDays(d, U.daysBetween(t.start, t.end))), rate = Term.rateOn(t, U.today());
   let again = false, keep = true;
-  openSheet(`${a.name} 만기`, `${facts([['원금', F(bal)], ['이자', `+${F(p.gross)}`], ['세금', p.tax ? `-${F(p.tax)}` : '없음']])}${missed(a, bal, p) ? `<p class="hint">${p.count}번 넣으면 원금이 ${F(p.put)}인데 계좌 잔액과 달라요. 빠뜨린 기록이 있으면 먼저 적거나 ‘잔액 맞추기’를 해 주세요.</p>` : ''}
-    <div class="field"><label for="m_net">세금을 빼고 받은 이자</label><div class="sfx"><input id="m_net" class="num" inputmode="${modeOf(a.currency)}" autocomplete="off" value="${U.maskNumber(String(p.net), true)}"><span class="u">${unitOf(a.currency)}</span></div><p class="hint">앱이 계산한 금액이에요. 은행에서 받은 금액과 다르면 고쳐 주세요.</p></div>
-    <div class="field"><div class="seg soft" role="group" id="m_kind"><button data-k="0">통장으로 받기</button><button data-k="1">다시 맡기기</button></div></div>
+  openSheet(`${a.name} ${early ? '해지' : '만기'}`, `${facts(known ? [['원금', F(bal)], ['이자', `+${F(p.gross)}`], ['세금', p.tax ? `-${F(p.tax)}` : '없음']] : [['원금', F(bal)]])}${known && missed(a, bal, p) ? `<p class="hint">${p.count}번 넣으면 원금이 ${F(p.put)}인데 계좌 잔액과 달라요. 빠뜨린 기록이 있으면 먼저 적거나 ‘잔액 맞추기’를 해 주세요.</p>` : ''}
+    <div class="field"><label for="m_net">세금을 빼고 받은 이자</label><div class="sfx"><input id="m_net" class="num" inputmode="${modeOf(a.currency)}" autocomplete="off" placeholder="0" value="${known ? U.maskNumber(String(p.net), true) : ''}"><span class="u">${unitOf(a.currency)}</span></div><p class="hint">${known ? '앱이 계산한 금액이에요. 은행에서 받은 금액과 다르면 고쳐 주세요.' : '은행에서 받은 이자를 적어 주세요. 원금과 따로 수입으로 적어요.'}</p></div>
+    ${early ? '' : '<div class="field"><div class="seg soft" role="group" id="m_kind"><button data-k="0">통장으로 받기</button><button data-k="1">다시 맡기기</button></div></div>'}
     <div id="m_again"><div class="set"><span class="t">이자도 함께 맡기기</span><button class="toggle" id="m_keep" role="switch" aria-label="이자도 함께 맡기기"></button></div>
-      <div class="field"><label for="m_rate">새 연 이율</label><div class="sfx"><input id="m_rate" class="num" inputmode="decimal" autocomplete="off" value="${a.term.rate}"><span class="u">%</span></div></div>
-      <div class="field"><label for="m_end">새 만기일</label><input type="date" id="m_end" value="${span(a.term.end)}"></div></div>
-    <div class="field" id="m_tobox"><label for="m_to">받은 통장</label><select id="m_to">${toOptions(to, a.term.to, to.length ? '' : '통화가 같은 통장이 없어요')}</select></div>
-    <div class="field"><label for="m_date">날짜</label><input type="date" id="m_date" value="${a.term.end}"></div>
+      <div class="field"><label for="m_rate">새 연 이율</label><div class="sfx"><input id="m_rate" class="num" inputmode="decimal" autocomplete="off" placeholder="모르면 비워 두기" value="${rate || ''}"><span class="u">%</span></div></div>
+      <div class="field"><label for="m_end">새 만기일</label><input type="date" id="m_end" value="${early ? '' : span(t.end)}"></div></div>
+    <div class="field" id="m_tobox"><label for="m_to">받은 통장</label><select id="m_to">${toOptions(to, t.to, to.length ? '' : '통화가 같은 통장이 없어요')}</select></div>
+    <div class="field"><label for="m_date">날짜</label><input type="date" id="m_date" value="${early ? U.today() : t.end}"></div>
     <div class="note num" id="m_sum" style="margin-top:18px"></div>
     <div class="foot"><button class="btn cta wood" data-x="save">기록</button></div>`, box => {
     const q = s => box.querySelector(s);
     const paint = () => {
       const net = U.unmask(q('#m_net').value), dest = Store.account(q('#m_to').value);
-      U.$$('[data-k]', q('#m_kind')).forEach(b => { const on = (b.dataset.k === '1') === again; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      U.$$('#m_kind [data-k]', box).forEach(b => { const on = (b.dataset.k === '1') === again; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       q('#m_again').hidden = !again; q('#m_keep').classList.toggle('on', keep); q('#m_keep').setAttribute('aria-checked', keep); q('#m_tobox').hidden = again && keep;
       q('#m_sum').innerHTML = again ? `<b>${F(+(bal + (keep ? net : 0)).toFixed(2))}</b>을 다시 맡겨요.${keep || !dest ? '' : `<br>이자 ${F(net)}은 ${esc(toward(dest.name))} 옮겨요.`}` : `<b>${F(+(bal + net).toFixed(2))}</b>을 ${dest ? esc(toward(dest.name)) : '통장으로'} 옮겨요.<br>이 계좌는 숨긴 계좌로 들어가요.`;
     };
-    q('#m_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { again = b.dataset.k === '1'; paint(); } }; q('#m_keep').onclick = () => { keep = !keep; paint(); }; q('#m_to').onchange = paint; bindAmount(q('#m_net'), { on: paint });
+    if (!early) q('#m_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { again = b.dataset.k === '1'; paint(); } }; q('#m_keep').onclick = () => { keep = !keep; paint(); }; q('#m_to').onchange = paint; bindAmount(q('#m_net'), { on: paint });
     q('[data-x="save"]').onclick = () => {
-      const net = U.unmask(q('#m_net').value), date = q('#m_date').value || a.term.end, dest = q('#m_to').value, end = q('#m_end').value, rate = Number(q('#m_rate').value) || 0;
-      if ((!again || !keep) && !dest) { toast('받을 통장을 먼저 등록해 주세요'); return; } if (again && (!end || end <= date)) { toast('새 만기일을 확인해 주세요'); return; } if (again && !(rate > 0 && rate <= 100)) { toast('이율을 확인해 주세요'); return; }
-      settle(a, { net, to: again && keep ? null : dest, date, again: again ? { end, rate } : null });
+      const net = U.unmask(q('#m_net').value), date = q('#m_date').value || (early ? U.today() : t.end), dest = q('#m_to').value, end = q('#m_end').value, rate = Number(q('#m_rate').value) || null;
+      if ((!again || !keep) && !dest) { toast('받을 통장을 먼저 등록해 주세요'); return; } if (again && (!end || end <= date)) { toast('새 만기일을 확인해 주세요'); return; } if (again && rate > 100) { toast('이율을 확인해 주세요'); return; }
+      settle(a, { net, to: again && keep ? null : dest, date, early, again: again ? { end, rate } : null });
       Store.flush().then(() => { closeSheets(); if (!again) App.pages = App.pages.filter(x => !(x.name === 'acct' && x.id === id)); render(); toast(again ? '다시 맡겼어요' : '기록했어요'); }, () => { closeSheets(); render(); saveErrorSheet(); });
     };
     paint();
@@ -553,20 +599,65 @@ function ratesForm() {
 }
 
 /* 카테고리 */
+const byHandOrder = type => !!(S.settings.catMine || {})[type];
 PAGES.cats = () => {
-  const list = t => S.categories.filter(c => c.type === t).map(c => li('cat', `data-id="${esc(c.id)}"`, Icon.cat(c), esc(catName(c)), '')).join('');
-  return subTop('카테고리') + `<div class="blk"><div class="between"><h2>지출</h2><button class="lnk" data-act="catNew" data-v="expense">추가</button></div>${list('expense')}</div><div class="blk"><div class="between"><h2>수입</h2><button class="lnk" data-act="catNew" data-v="income">추가</button></div>${list('income')}</div>`;
+  const block = (t, name) => {
+    const xs = S.categories.filter(c => c.type === t), on = App.catMove === t;
+    return `<div class="blk"><div class="between catb"><h2>${name}</h2><div>${on ? `<button class="lnk" data-act="catSort" data-v="${t}">많이 쓴 순서로</button><button class="lnk" data-act="catMove" data-v="">완료</button>` : `<button class="lnk" data-act="catMove" data-v="${t}">순서 바꾸기</button><button class="lnk" data-act="catNew" data-v="${t}">추가</button>`}</div></div>
+      ${on ? `<p class="hint" style="margin:0 0 8px">오른쪽 손잡이를 잡고 위아래로 옮겨 주세요. ${byHandOrder(t) ? '기록할 때도 이 순서로 나와요.' : '옮기지 않으면 기록할 때 많이 쓴 것부터 나와요.'}</p><div class="drag" data-type="${t}">${xs.map(c => `<div class="li mv" data-id="${esc(c.id)}">${Icon.chip(Icon.cat(c))}<span class="t">${esc(catName(c))}</span><button class="grip" aria-label="${esc(catName(c))} 옮기기, 위아래 화살표 키">${Icon.svg('grip', 24, 2.2)}</button></div>`).join('')}</div>` : xs.map(c => li('cat', `data-id="${esc(c.id)}"`, Icon.cat(c), esc(catName(c)), '')).join('')}</div>`;
+  };
+  return subTop('카테고리') + block('expense', '지출') + block('income', '수입');
 };
+/* 끌어서 순서 바꾸기: 잡은 줄은 손가락을 따라가고, 이웃 줄의 가운데를 넘으면 이웃이 자리를 비킨다 */
+function setCatOrder(type, ids, mine = true) {
+  const of = t => S.categories.filter(c => c.type === t), next = ids.map(id => Store.category(id)).filter(Boolean); if (next.length !== of(type).length) return;
+  S.categories = [...(type === 'expense' ? next : of('expense')), ...(type === 'income' ? next : of('income')), ...S.categories.filter(c => !['expense', 'income'].includes(c.type))];
+  S.settings.catMine = { ...S.settings.catMine, [type]: mine }; Store.save(true);
+}
+function sortCats(type) {
+  const n = {}, since = U.addDays(U.today(), -120); S.txs.forEach(t => { if (t.categoryId && t.date >= since) n[t.categoryId] = (n[t.categoryId] || 0) + 1; });
+  setCatOrder(type, S.categories.filter(c => c.type === type).map((c, i) => ({ id: c.id, i })).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.i - b.i).map(x => x.id), false); render(); savedToast('많이 쓴 순서로 맞췄어요');
+}
+const orderIn = box => U.$$('.mv', box).map(x => x.dataset.id);
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest && e.target.closest('.grip'); if (!g || e.button) return; e.preventDefault(); g.focus({ preventScroll: true });
+  const row = g.closest('.mv'), box = row.parentElement, before = orderIn(box).join(), grab = e.clientY - row.getBoundingClientRect().top; let y = e.clientY, run = true; row.classList.add('held'); try { g.setPointerCapture(e.pointerId); } catch (err) { /* 없어도 document가 받는다 */ }
+  const place = () => {
+    row.style.transform = ''; let d = y - grab - row.getBoundingClientRect().top;
+    for (let k = 0; k < 60; k++) {
+      const n = row.nextElementSibling, p = row.previousElementSibling;
+      if (n && d > n.offsetHeight / 2) { d -= n.offsetHeight; box.insertBefore(n, row); } else if (p && d < -p.offsetHeight / 2) { d += p.offsetHeight; row.after(p); } else break;
+    }
+    const lim = [row.previousElementSibling ? -1e4 : -12, row.nextElementSibling ? 1e4 : 12]; row.style.transform = `translateY(${U.clamp(d, lim[0], lim[1])}px)`;
+  };
+  // 화면 끝에 가까이 가면 저절로 밀어 올리고 내린다
+  const tick = () => { if (!run) return; const v = y < 110 ? (y - 110) / 8 : y > innerHeight - 90 ? (y - innerHeight + 90) / 8 : 0; if (v) { window.scrollBy(0, U.clamp(v, -14, 14)); place(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  const move = ev => { if (ev.pointerId !== e.pointerId) return; y = ev.clientY; place(); };
+  const end = ev => {
+    if (ev.pointerId !== e.pointerId) return; run = false; ['pointermove', 'pointerup', 'pointercancel'].forEach((k, i) => document.removeEventListener(k, i ? end : move)); row.style.transform = ''; row.classList.remove('held');
+    if (box.isConnected && orderIn(box).join() !== before) { setCatOrder(box.dataset.type, orderIn(box)); savedToast('순서를 바꿨어요'); }
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+});
+document.addEventListener('keydown', e => {
+  const g = e.target.closest && e.target.closest('.grip'), up = e.key === 'ArrowUp'; if (!g || (!up && e.key !== 'ArrowDown')) return; e.preventDefault();
+  const row = g.closest('.mv'), other = up ? row.previousElementSibling : row.nextElementSibling; if (!other) return; if (up) row.after(other); else row.before(other); setCatOrder(row.parentElement.dataset.type, orderIn(row.parentElement)); row.scrollIntoView({ block: 'nearest' });
+});
 function categoryForm(id, type, then) {
-  const c = id ? Store.category(id) : null, count = c ? S.txs.filter(t => t.categoryId === id).length : 0; let ic = c ? Icon.cat(c) : 'tag';
-  openSheet(c ? '카테고리 고치기' : `${type === 'income' ? '수입' : '지출'} 카테고리 추가`, `<div class="field" style="margin-top:8px"><label for="c_name">이름</label><input id="c_name" autocomplete="off" placeholder="편의점" value="${c ? esc(c.name) : ''}"></div>
-    <div class="field"><div class="lab">아이콘</div><div class="icons" id="c_ic">${Icon.PICK.map(k => `<button data-k="${k}" aria-label="아이콘 ${k}">${Icon.svg(k, 26)}</button>`).join('')}</div></div>
-    <div class="foot"><div class="row">${c ? '<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>' : ''}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
-    const paint = () => U.$$('[data-k]', box).forEach(b => b.classList.toggle('on', b.dataset.k === ic)); paint();
-    box.querySelector('#c_ic').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { ic = b.dataset.k; paint(); } };
+  const c = id ? Store.category(id) : null, count = c ? S.txs.filter(t => t.categoryId === id).length : 0; let ic = c ? Icon.cat(c) : 'tag', picked = !!c;
+  const tile = k => `<button data-k="${k}" aria-label="${Icon.NAMES[k] || k}">${Icon.svg(k, 26)}</button>`;
+  openSheet(c ? '카테고리 고치기' : `${type === 'income' ? '수입' : '지출'} 카테고리 추가`, `<div class="field" style="margin-top:8px"><label for="c_name">이름</label><input id="c_name" autocomplete="off" placeholder="편의점" value="${c ? esc(catName(c)) : ''}"></div>
+    <div class="field" id="c_sug"></div>
+    <div class="field" id="c_ic">${Object.entries(Icon.GROUPS).map(([g, list]) => `<h3 class="dayh"><span>${g}</span></h3><div class="icons">${list.map(x => tile(x[0])).join('')}</div>`).join('')}</div>
+    <div class="foot fix"><div class="row">${c ? '<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>' : ''}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
+    const name = box.querySelector('#c_name'), sug = box.querySelector('#c_sug'), paint = () => U.$$('[data-k]', box).forEach(b => { const on = b.dataset.k === ic; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    // 이름을 치면 어울리는 아이콘을 맨 위에 모아 준다. 손으로 고르기 전까지는 첫 번째를 골라 둔다
+    const guess = () => { const xs = Icon.suggest(name.value); sug.hidden = !xs.length; sug.innerHTML = `<h3 class="dayh"><span>어울리는 아이콘</span></h3><div class="icons">${xs.map(tile).join('')}</div>`; if (!picked) ic = xs[0] || 'tag'; paint(); };
+    name.oninput = guess; guess();
+    box.onclick = e => { const b = e.target.closest('[data-k]'); if (b) { ic = b.dataset.k; picked = true; paint(); } };
     box.querySelector('[data-x="save"]').onclick = () => {
-      const name = box.querySelector('#c_name').value.trim(); if (!name) { toast('이름을 적어 주세요'); return; }
-      const x = c || { id: U.uid('c'), type: type || 'expense' }; Object.assign(x, { name, ic }); if (!c) S.categories.push(x);
+      const n = name.value.trim(); if (!n) { toast('이름을 적어 주세요'); name.focus(); return; }
+      const x = c || { id: U.uid('c'), type: type || 'expense' }; if (!c || n !== catName(c)) x.name = n; x.ic = ic; if (!c) S.categories.push(x);
       Store.save(true); closeSheet(); if (then) then(x); else render(); savedToast('저장했어요');
     };
     if (c) box.querySelector('[data-x="del"]').onclick = () => confirmSheet('카테고리를 지울까요?', count ? `${esc(catName(c))}로 적은 기록 ${U.comma(count)}건은 ‘카테고리 없음’으로 남아요.` : '이 카테고리로 적은 기록은 없어요.', () => { S.categories = S.categories.filter(x => x.id !== c.id); delete S.budgets[c.id]; Store.save(true); closeSheets(); render(); savedToast('지웠어요'); });
@@ -645,17 +736,19 @@ PAGES.refunds = () => {
 PAGES.settings = () => {
   const s = S.settings, pick = (k, label, list) => `<select data-set="${k}" aria-label="${label}">${list.map(([v, n]) => `<option value="${v}" ${String(s[k]) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   const row = (t, c, d) => `<div class="set"><span class="t">${t}${d ? `<small>${d}</small>` : ''}</span>${c}</div>`, sel = (t, k, list) => row(t, pick(k, t, list)), tog = (t, k, d) => row(t, `<button class="toggle ${s[k] ? 'on' : ''}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}" data-act="toggle" data-k="${k}"></button>`, d);
-  const go1 = (t, act, right = '', cls = '') => nav(act, '', t, right, '', cls), wood = WOODS.find(x => x[0] === s.wood) || WOODS[0];
-  return `${subTop('설정')}<div class="sets blk"><h2>화면</h2>${sel('글자 크기', 'fs', [['m', '보통'], ['l', '크게'], ['xl', '아주 크게']])}${go1('나무 색', 'wood', wood[1])}${tog('금액 가리기', 'hideAmounts')}${tog('금액을 한글로 읽기', 'showKorean', '1만 2,000원')}</div>
+  const go1 = (t, act, right = '', cls = '') => nav(act, '', t, right, '', cls), wood = themeOf(s.wood);
+  return `${subTop('설정')}<div class="sets blk"><h2>화면</h2>${sel('글자 크기', 'fs', [['m', '보통'], ['l', '크게'], ['xl', '아주 크게']])}${go1('테마', 'wood', wood[1])}${sel('시작 화면', 'hello', [[2, '열 때마다'], [1, '하루에 한 번'], [0, '보지 않기']])}${tog('금액 가리기', 'hideAmounts')}${tog('금액을 한글로 읽기', 'showKorean', '1만 2,000원')}</div>
     <div class="sets blk"><h2>달력</h2>${sel('한 달의 시작일', 'monthStartDay', Array.from({ length: 28 }, (_, i) => [i + 1, i + 1 + '일']))}${sel('한 주의 시작 요일', 'weekStart', U.WD.map((w, i) => [i, w + '요일']))}</div>
     <div class="sets blk"><h2>알림</h2>${sel('평가금액 갱신', 'reminderDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [60, '60일마다'], [90, '90일마다']])}${sel('백업', 'backupDays', [[7, '7일마다'], [14, '14일마다'], [30, '30일마다'], [0, '끄기']])}${go1('매일 저녁 9시 기록', 'ics', '휴대폰 달력에 넣기')}</div>
     <div class="sets blk"><h2>데이터</h2>${S.txs.length || S.accounts.length || multi() ? '' : go1('예시로 둘러보기', 'sample')}${go1('모두 지우고 처음부터', 'reset', '', 'red')}
     <p class="hint" style="padding-top:20px">머니핏 ${APP_VERSION}<br>기록은 이 휴대폰에 저장돼요. 구글 백업을 쓰면 내 드라이브에도 저장돼요.<br>글꼴: IBM Plex Sans KR (OFL)</p></div>`;
 };
-function woodSheet() {
-  openSheet('나무 색', `<div class="woods">${WOODS.map(([k, n]) => `<button data-w="${k}" data-wood="${k}"><i class="wood"></i><i class="deep wood"></i><span>${n}</span></button>`).join('')}</div>`, box => {
-    const paint = () => U.$$('[data-w]', box).forEach(b => { const on = b.dataset.w === (S.settings.wood || 'birch'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    U.$$('[data-w]', box).forEach(b => { b.onclick = () => { S.settings.wood = b.dataset.w; Store.save(true); render(); paint(); }; }); paint();
+// 테마 고르기. pick이 있으면 고른 값만 돌려준다(장부 만들기)
+function themeSheet(now = S.settings.wood, pick) {
+  const set = k => { now = k; if (pick) { pick(k); return; } S.settings.wood = k; Store.save(true); render(); };
+  openSheet('테마', `${Object.entries(THEMES).map(([g, list]) => `<h3 class="dayh thh"><span>${g}</span></h3><div class="woods ${g === '사진' ? 'pics' : ''}">${list.map(([k, n]) => `<button data-w="${k}"><i class="${g === '사진' ? 'cover' : 'wood'}" data-wood="${k}"></i><i class="deep btn wood" data-wood="${k}"></i><span>${n}</span></button>`).join('')}</div>`).join('')}`, box => {
+    const paint = () => U.$$('[data-w]', box).forEach(b => { const on = b.dataset.w === themeOf(now)[0]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    U.$$('[data-w]', box).forEach(b => { b.onclick = () => { set(b.dataset.w); paint(); }; }); paint(); const on = box.querySelector('.woods .on'); if (on && THEMES['사진'][0][0] !== on.dataset.w) on.scrollIntoView({ block: 'center' });
   });
 }
 PAGES.backup = () => {
@@ -784,7 +877,7 @@ function buildExportRows(from, to) {
   const st = Store.balancesAt(to), accRows = [['계좌', '기관', '종류', '통화', '잔액(통화)', '적용환율', '원화 환산', '원금', '원금과의 차이(원)', '판 손익(통화)', '만기일', '연이율(%)', '합계 포함']];
   S.accounts.forEach(a => {
     const s = st[a.id] || { bal: 0, basis: 0, gain: 0 }, r = Store.rateAt(a.currency, to);
-    accRows.push([a.name + (a.archived ? ' (숨김)' : ''), a.bank || '', (ACCT_TYPES[a.type] || {}).name || a.type, a.currency, +s.bal.toFixed(2), +r.toFixed(4), Math.round(s.bal * r), +s.basis.toFixed(2), Math.round(s.gain * r), +(s.sold || 0).toFixed(2), a.term ? a.term.end : '', a.term ? a.term.rate : '', a.include === false ? '제외' : '포함']);
+    accRows.push([a.name + (a.archived ? ' (숨김)' : ''), a.bank || '', (ACCT_TYPES[a.type] || {}).name || a.type, a.currency, +s.bal.toFixed(2), +r.toFixed(4), Math.round(s.bal * r), +s.basis.toFixed(2), Math.round(s.gain * r), +(s.sold || 0).toFixed(2), (a.term && a.term.end) || '', a.term && a.term.rate != null ? a.term.rate : '', a.include === false ? '제외' : '포함']);
   });
   const lotRows = [['계좌', '종목', '수량', '평균 가격', '지금 가격', '산 금액(통화)', '평가금액(통화)', '차이(통화)', '통화', '지금까지 판 손익(통화)']];
   S.accounts.filter(hasLots).forEach(a => lotsOf(a, st[a.id]).forEach(x => lotRows.push([a.name, x.name, +x.qty, x.qty ? +(x.cost / x.qty).toFixed(4) : 0, +(+x.price).toFixed(4), +x.cost.toFixed(2), +x.val.toFixed(2), +(x.val - x.cost).toFixed(2), a.currency, +x.sold.toFixed(2)])));
@@ -832,17 +925,26 @@ function loadSample() {
   Store.save(true); boot(); savedToast('예시 기록을 넣었어요');
 }
 
+/* ============================================================ 시작 화면 */
+// 앱을 열 때마다 만나는 화면. 금액은 보여주지 않는다: 남이 옆에서 볼 수 있다
+PAGES.hello = () => {
+  const t = U.today(), own = S.txs.filter(x => !x.feeOf), days = new Set(own.map(x => x.date).filter(d => d <= t)).size, last = own.reduce((m, x) => Math.max(m, x.createdAt || 0), 0), ago = last ? U.ymd(new Date(last)) : '', n = own.filter(x => x.date === t).length, h = Holiday.name(t);
+  return `<div class="cover"></div><div class="blk panel hi"><div class="between"><h1><small>${t.slice(0, 4)}년${multi() ? `, ${esc(bookName())} 장부` : ''}</small>${fullDay(t)}${h ? `<span class="holi">${esc(h)}</span>` : ''}</h1>${ib('page', 'fix', '설정', 'data-v="settings"')}</div>
+      ${facts([['누적 기록', `${U.comma(own.length)}건`], ['기록한 날', `${U.comma(days)}일`], ['오늘', n ? `${U.comma(n)}건 적음` : ago ? `아직 없음, 마지막 기록 ${U.relDays(ago > t ? t : ago)}` : '아직 없음']])}
+      <div class="push"><button class="btn cta wood" data-act="enter">시작하기</button><button class="btn line" style="width:100%;margin-top:10px" data-act="enterAdd">바로 기록</button></div></div>`;
+};
+
 /* ============================================================ 처음 켰을 때 */
 PAGES.start = () => `<div class="top wood hello"><img src="icons/icon-192.png" width="76" height="76" alt=""></div>
     <div class="blk panel hi"><h1>내 돈이 얼마나 있고<br>얼마를 써도 되는지</h1><p>쓴 돈을 적으면 잔액과 예산, 총자산이 저절로 맞춰져요. 기록은 이 휴대폰에만 저장돼요.</p>${inSafari() ? '<p class="note" style="margin-top:12px">시작하기 전에 공유 버튼을 눌러 <b>홈 화면에 추가</b>해 주세요. 사파리에서만 쓰면 오래 안 열었을 때 기록이 지워질 수 있어요.</p>' : ''}
       <div class="push"><button class="btn cta wood" data-act="begin">통장 등록하고 시작</button><button class="btn line" style="width:100%;margin-top:10px" data-act="page" data-v="backup">백업 불러오기</button><button class="lnk mid" data-act="sample">예시로 둘러보기</button></div></div>`;
 
 Object.assign(ACTIONS, {
-  begin: () => { home('cal'); accountForm(null, () => txForm()); },
-  acctEdit: el => accountForm(el.dataset.id), value: el => valuationForm(el.dataset.id), adjust: el => valuationForm(el.dataset.id, null, 'adjust'), sell: el => sellForm(el.dataset.id), term: el => termForm(el.dataset.id), mature: el => matureForm(el.dataset.id), wood: () => woodSheet(), addTo: el => txForm({ accountId: el.dataset.id }),
+  begin: () => { home('cal'); accountForm(null, true); }, enter: () => home('cal'), enterAdd: () => { home('cal'); txForm({ kind: 'expense' }); },
+  acctEdit: el => accountForm(el.dataset.id), value: el => valuationForm(el.dataset.id), adjust: el => valuationForm(el.dataset.id, null, 'adjust'), sell: el => sellForm(el.dataset.id), term: el => termForm(el.dataset.id), mature: el => matureForm(el.dataset.id), wood: () => themeSheet(), addTo: el => txForm({ accountId: el.dataset.id }),
   unhide: el => { Store.updateAccount(el.dataset.id, { archived: false }); render(); savedToast('다시 꺼냈어요'); },
   acctMore: () => { const p = App.pages[App.pages.length - 1]; p.max = (p.max || 30) + 100; render(); },
-  cat: el => categoryForm(el.dataset.id), catNew: el => categoryForm(null, el.dataset.v),
+  cat: el => categoryForm(el.dataset.id), catNew: el => categoryForm(null, el.dataset.v), catMove: el => { App.catMove = el.dataset.v; render(); }, catSort: el => sortCats(el.dataset.v),
   ruleNew: () => ruleForm(), ruleToggle: el => { const r = Store.rule(el.dataset.id); Store.toggleRule(r.id, !r.on); runDue(); render(); },
   refundsNo: () => { S.settings.refundAsked = true; Store.save(true); goBack(); },
   refundsYes: () => {

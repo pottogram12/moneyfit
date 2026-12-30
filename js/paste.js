@@ -55,7 +55,9 @@ function recat(x, past) { const type = x.kind === 'income' ? 'income' : 'expense
 //   날짜가 사흘까지 다른 것: 거래내역 표에서만. 표에는 그 기간의 거래가 다 있으므로, 짝이 없는 기록은 날짜를 잘못 적은 것이다. 문자는 어제와 같은 커피일 수 있어 보지 않는다
 function overlap(rows, acct) {
   rows.forEach(x => { if (x.pile) x.amount = x.full; if (x.dup || x.near) { if (x.dup) x.on = true; x.why = x.was; x.dup = x.near = false; } });
-  const by = new Map(), used = new Set(), days = {}; S.txs.forEach(t => { if (['expense', 'income', 'refund', 'transfer', 'move'].includes(t.kind)) { const k = Math.abs(Math.round(t.krw || 0)); (by.get(k) || by.set(k, []).get(k)).push(t); } });
+  const by = new Map(), used = new Set(), days = {}, fees = {}, put = (k, t) => (by.get(k) || by.set(k, []).get(k)).push(t); S.txs.forEach(t => { if (t.feeOf) fees[t.feeOf] = t; });
+  // 수수료를 따로 적은 이체는 은행 내역에 합친 금액으로 나오기도 한다
+  S.txs.forEach(t => { if (!['expense', 'income', 'refund', 'transfer', 'move'].includes(t.kind)) return; const k = Math.abs(Math.round(t.krw || 0)), f = fees[t.id]; put(k, t); if (f) put(Math.abs(Math.round((t.krw < 0 ? -t.krw : t.krw) + (f.accountId === t.accountId ? 1 : -1) * f.krw)), t); });
   rows.forEach(x => { if (!x.sheet) return; const d = days[x.from] || (days[x.from] = [x.date, x.date]); if (x.date < d[0]) d[0] = x.date; if (x.date > d[1]) d[1] = x.date; });
   const fits = (x, t) => (t.kind === 'transfer' ? true : t.kind === 'move' ? t.amount > 0 === (x.dir === 'in') : x.dir === 'in' ? t.kind !== 'expense' : t.kind === 'expense'), like = (x, t) => { const a = Quick.norm(x.name), b = Quick.norm(t.memo); return !!a && !!b && (a.includes(b) || b.includes(a)); };
   const mine = (x, t) => { const me = acct[x.from]; return !me || (t.kind === 'transfer' && x.dir === 'in' ? t.toAccountId : t.accountId) === me; }, cat = (x, t) => !!x.cat && x.guess && x.cat === t.categoryId, on = (x, t) => t.date === x.date, close = (x, t) => x.sheet && Math.abs(U.daysBetween(t.date, x.date)) <= 3 && t.date >= days[x.from][0] && t.date <= days[x.from][1];

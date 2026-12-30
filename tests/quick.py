@@ -1,7 +1,7 @@
 """빨리 적기 화면 테스트: 어디서나 기록, 저장하고 하나 더, 이름만 고르기, 가게 이름으로 카테고리.
 사용법: python3 tests/quick.py <폴더>"""
 import sys, os, json, threading, http.server, functools
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 D=os.path.abspath(sys.argv[1] if len(sys.argv)>1 else '.')
 H=functools.partial(type('H',(http.server.SimpleHTTPRequestHandler,),{'log_message':lambda *a:None}),directory=D); srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start()
 ok=bad=0; errs=[]
@@ -11,7 +11,7 @@ def check(n,v,x=None):
     else: bad+=1; print('실패',n,x,flush=True)
 AC="const a=Store.addAccount({name:'통장',opening:1000000}),b=Store.addAccount({name:'신한카드',type:'debt',opening:0})"
 with sync_playwright() as pw:
-    br=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
+    br=through(pw.chromium.launch(executable_path='/usr/bin/google-chrome'))
     def ctx(day='2027-03-10',w=360,h=780,clip=True):
         c=br.new_context(viewport={'width':w,'height':h},has_touch=True,is_mobile=True,service_workers='block',timezone_id='Asia/Seoul',locale='ko-KR',**({'permissions':['clipboard-read','clipboard-write']} if clip else {})); c.route('**/accounts.google.com/**',lambda r:r.abort()); p=c.new_page(); p.set_default_timeout(6000); p.on('pageerror',lambda e:errs.append(str(e)[:300])); p.clock.set_fixed_time(f'{day}T12:00:00+09:00'); p.goto(f'http://localhost:{srv.server_port}/'); p.wait_for_timeout(700); return c,p
     def setup(p,js): p.evaluate("()=>{Store.reset();S=Store.get();closeSheets();"+js+";S=Store.get();S.settings.backupSnooze='2099-01-01';boot()}"); p.wait_for_timeout(200)

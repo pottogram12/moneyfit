@@ -1,7 +1,7 @@
 """머니핏 자산 화면 테스트: 주식 종목, 부동산, 채권, 종류별 화면을 실제로 눌러 가며 확인한다.
 사용법: python3 tests/assets.py <폴더>"""
 import json, sys, threading, http.server, os, zipfile
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 NEW = os.path.abspath(sys.argv[1])
 class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, p): self.directory = NEW; return super().translate_path(p)
@@ -10,7 +10,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(tar
 URL = f'http://localhost:{srv.server_port}/index.html'; R = []; errs = []
 def check(name, ok, info=''): R.append((name, bool(ok))); print(('PASS ' if ok else 'FAIL ') + name, '' if ok else info, flush=True)
 with sync_playwright() as p:
-    exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
+    exe = '/usr/bin/google-chrome'; b = through(p.chromium.launch(executable_path=exe if os.path.exists(exe) else None))
     def ctx(when, w=390, h=844):
         c = b.new_context(viewport={'width': w, 'height': h}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True, accept_downloads=True); c.on('weberror', lambda e: errs.append(str(e.error)[:300]))
         pg = c.new_page(); pg.set_default_timeout(6000); pg.clock.set_fixed_time(when); pg.goto(URL); pg.wait_for_selector('#view > *'); return c, pg

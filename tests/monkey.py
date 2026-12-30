@@ -2,7 +2,7 @@
 오류, undefined, NaN이 나오는지, 누를 때마다 총자산을 다시 계산해도 같은지, 닫았다 열어도 그대로인지 확인한다.
 사용법: python3 tests/monkey.py <폴더> [사람 수] [한 사람이 누르는 횟수]"""
 import sys, threading, http.server, os, random
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 NEW = os.path.abspath(sys.argv[1]); N = int(sys.argv[2]) if len(sys.argv) > 2 else 12; STEPS = int(sys.argv[3]) if len(sys.argv) > 3 else 400
 class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, p): self.directory = NEW; return super().translate_path(p)
@@ -28,7 +28,7 @@ PASTE = r"""()=>{let n=0;window.PASTE=()=>{const d=i=>U.addDays(U.today(),-i),R=
   if(n%3===0)return [0,1,2,3].map(i=>`[신한은행] ${d(i).slice(5).replace('-','/')} 1${i}:0${i} 출금 ${(i+1)*1500}원 별빛문방`).join('\n\n')+`\n\n${d(0).replace(/-/g,'.')} 09:00:00\n홍길동\n입금 20,000원`;
   return ['거래일시\t구분\t거래금액\t내용'].concat(Array.from({length:n%2?12:34},(_,i)=>`${d(i%5).replace(/-/g,'.')} 1${i%10}:00:00\t${i%4?'출금':'입금'}\t${i%9===8?3:(i%6+1)*2500}\t${['구름마트','스타벅스별빛점','홍길동','신한카드대금','<b>가게</b>','이자','카카오페이','하나오픈홍길동','당첨금'][(i+n)%9]}`)).join('\n')}}"""
 with sync_playwright() as p:
-    exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
+    exe = '/usr/bin/google-chrome'; b = through(p.chromium.launch(executable_path=exe if os.path.exists(exe) else None))
     for seed in range(N):
         R = random.Random(1000 + seed); errs = []; c = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True, accept_downloads=True); c.route('**/accounts.google.com/**', lambda r: r.abort()); pg = c.new_page(); pg.set_default_timeout(8000); pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('dialog', lambda d: d.dismiss())
         pg.goto(URL); pg.wait_for_selector('#view > *'); pg.evaluate('()=>loadSample()'); pg.wait_for_timeout(500); pg.evaluate("()=>{window.print=()=>{};Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>window.PASTE()},configurable:true});S.settings.fs=['m','l','xl'][%d]}" % (seed % 3)); trail = []

@@ -1,7 +1,7 @@
 """구글 드라이브 백업 테스트. 진짜 구글 대신 문서대로 답하는 가짜 드라이브를 쓴다 (진짜 로그인 창은 확인하지 못한다).
 사용법: python3 tests/gdrive.py [앱 폴더]"""
 import sys, os, json, re, gzip, threading, http.server, urllib.parse
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright; from through import through
 D = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=D, **k)
@@ -36,7 +36,7 @@ class Cloud:
             if qs.get('alt') == 'media': out(200, s.files[m.group(1)]['data'], {'Content-Type': 'application/gzip'}); return
         out(404, {'error': {'errors': [{'reason': 'notFound'}]}})
 with sync_playwright() as p:
-    exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None); errs = []; cloud = Cloud(); lib = {'ok': True}
+    exe = '/usr/bin/google-chrome'; b = through(p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)); errs = []; cloud = Cloud(); lib = {'ok': True}
     def ctx(when='2027-03-10T12:00:00+09:00', w=390):
         c = b.new_context(viewport={'width': w, 'height': 844}, timezone_id='Asia/Seoul', locale='ko-KR', service_workers='block', has_touch=True); c.on('weberror', lambda e: errs.append(str(e.error)))
         c.route('https://accounts.google.com/**', lambda r: r.fulfill(status=200, content_type='text/javascript', body=GSI) if lib['ok'] else r.abort()); c.route('https://www.googleapis.com/**', cloud.handle)

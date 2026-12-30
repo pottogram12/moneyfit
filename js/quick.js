@@ -11,7 +11,7 @@ const Quick = (() => {
   function names(txs, kind, today, find = '', max = 8) {
     const key = norm(find), since = U.addDays(today, key ? -1100 : -150), fresh = U.addDays(today, -31), m = new Map();
     for (const t of txs) {
-      if (t.kind !== kind || t.rid || t.sid || t.date < since || (!t.memo && (key || kind === 'transfer'))) continue;
+      if (t.kind !== kind || t.rid || t.sid || t.feeOf || t.date < since || (!t.memo && (key || kind === 'transfer'))) continue;
       const k = norm(t.memo) || `:${t.categoryId}|${t.amount}`; if (key && !k.includes(key)) continue;
       const e = m.get(k) || m.set(k, { list: [], score: 0 }).get(k);
       e.list.push(t); e.score += .5 ** (Math.max(0, U.daysBetween(t.date, today)) / 30);

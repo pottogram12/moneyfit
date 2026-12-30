@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.4.2';
+const APP_VERSION = '2.4.3';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -8,6 +8,7 @@ const App = {
   calKind: 'expense',             // 달력에 지출을 보일지 수입을 보일지
   unit: 'month', dcursor: U.today(), metric: 'expense',
   pts: {}, showHidden: false, allCats: false,
+  catMove: '',                    // 카테고리 순서를 바꾸는 중인 종류
   allCursor: U.today(),           // 합쳐 보기에서 보는 달
 };
 let S = null;
@@ -70,24 +71,32 @@ const Back = {
   arm() { if (!this.armed) { try { history.pushState({ mf: 1 }, ''); this.armed = true; } catch (e) { /* 무시 */ } } },
   pop() {
     this.armed = false;
-    if (closeSheet() || goBack()) { if (Sheets.length || App.pages.length || App.tab !== 'cal') this.arm(); }
+    if (closeSheet() || goBack()) { if (Sheets.length || (App.pages.length && !atHello()) || App.tab !== 'cal') this.arm(); }
     else if (App.tab !== 'cal') home('cal');
   },
 };
 function go(name, args = {}) {
+  App.catMove = '';
   const cur = App.pages[App.pages.length - 1]; (cur || App).scroll = window.scrollY;
   App.pages.push({ name, ...args }); Back.arm(); render(); window.scrollTo(0, 0);
 }
+const atHello = () => App.pages.length === 1 && App.pages[0].name === 'hello';
 function goBack() {
-  if (!App.pages.length) return false;
+  if (!App.pages.length || atHello()) return false;
   App.pages.pop(); render();
   const cur = App.pages[App.pages.length - 1]; window.scrollTo(0, (cur || App).scroll || 0); return true;
 }
 function home(tab) { closeSheets(); App.pages = []; if (tab) App.tab = tab; if (App.tab !== 'cal') Back.arm(); render(); window.scrollTo(0, 0); }
 
-/* ---------- 나무 색 ---------- */
-const WOODS = [['birch', '자작나무', '#F5E8D0'], ['ash', '물푸레나무', '#ECE8E0'], ['oak', '참나무', '#EFD9B0'], ['cherry', '벚나무', '#F4DCCB'], ['walnut', '호두나무', '#DFCBB6']];
-function paintWood(k) { const w = WOODS.find(x => x[0] === k) || WOODS[0]; document.documentElement.dataset.wood = w[0]; const m = $('meta[name="theme-color"]'); if (m) m.content = w[2]; }
+/* ---------- 테마 ----------
+   [번호, 이름, 휴대폰 맨 윗줄 색]. 색은 css/themes.css(나무는 app.css)에 있다. 설정에는 처음 이름 그대로 wood로 저장한다 */
+const THEMES = {
+  '사진': [['p-xmas', '크리스마스', '#334132'], ['p-dusk', '분홍 구름', '#DFD6EB'], ['p-sunset', '노을', '#D1C6B6'], ['p-sky', '하늘', '#BACDE0'], ['p-sea', '바다', '#F1E8EF'], ['p-river', '강물', '#46627B'], ['p-pond', '연못', '#3D4439'], ['p-bamboo', '대숲', '#253A28'], ['p-bird', '참새', '#C9D2B6'], ['p-walk', '산책길', '#494B3D'], ['p-eave', '처마', '#2D4F63'], ['p-hanok', '한옥 밤', '#2F1E16'], ['p-moon', '달밤', '#111D2A'], ['p-star', '별밤', '#070616'], ['p-snow', '눈', '#3B525D']],
+  '단색': [['c-mist', '안개', '#E6E9EB'], ['c-sky', '하늘색', '#D4ECFF'], ['c-mint', '민트', '#D1F1E8'], ['c-grass', '풀색', '#DEEED6'], ['c-butter', '버터', '#EFE9CA'], ['c-peach', '살구', '#FDE3D3'], ['c-rose', '장미', '#FEE0E5'], ['c-lilac', '라일락', '#EEE3FC'], ['c-navy', '남색', '#263E6D'], ['c-pine', '소나무', '#184B33'], ['c-plum', '자두', '#57304F'], ['c-ink', '먹', '#3D4045']],
+  '나무': [['birch', '자작나무', '#F5E8D0'], ['ash', '물푸레나무', '#ECE8E0'], ['oak', '참나무', '#EFD9B0'], ['cherry', '벚나무', '#F4DCCB'], ['walnut', '호두나무', '#DFCBB6']],
+};
+const ALL_THEMES = Object.values(THEMES).flat(), themeOf = k => ALL_THEMES.find(x => x[0] === k) || THEMES['나무'][0];
+function paintTheme(k) { const w = themeOf(k); document.documentElement.dataset.wood = w[0]; const m = $('meta[name="theme-color"]'); if (m) m.content = w[2]; }
 
 /* ---------- 돈 표시 (금액 가리기 반영) ---------- */
 const hidden = () => S.settings.hideAmounts;
@@ -213,7 +222,7 @@ const PAGES = {};                 // forms.js가 나머지를 채운다
 const addKind = () => (App.tab === 'cal' ? App.calKind : App.tab === 'list' && ['income', 'transfer'].includes(App.filter) ? App.filter : 'expense');
 function render() {
   S = Store.get();
-  document.documentElement.dataset.fs = S.settings.fs; paintWood(S.settings.wood);
+  document.documentElement.dataset.fs = S.settings.fs; paintTheme(S.settings.wood);
   const p = App.pages[App.pages.length - 1];
   $('#app').classList.toggle('sub', !!p);
   $('#view').innerHTML = p ? PAGES[p.name](p) : TABS[App.tab]();
@@ -245,7 +254,7 @@ function tabCal() {
     cells += `<button class="day l${!v && (inc || d > today) ? 'n' : heat(v)}${red ? ' h' : ''}${d > today ? ' f' : ''}${dx && !v ? ' due' : ''}${d === sel ? ' sel' : ''}" data-act="day" data-d="${d}" aria-label="${esc(say)}" aria-pressed="${d === sel}"><b>${+d.slice(8)}</b>${v ? shortWon(v) : dx ? shortWon(dx) : '<span class="num"></span>'}</button>`;
   }
   const names = Array.from({ length: 7 }, (_, i) => (ws + i) % 7);
-  const day = by[sel] ? by[sel][key] : 0, list = Store.txsIn(sel, sel), h = Holiday.name(sel), ddue = due[sel] || [], ends = sel <= today ? [] : S.accounts.filter(a => !a.archived).flatMap(a => { const F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), bal = Store.balances()[a.id].bal; return [a.term && a.term.end === sel && bal > 0 && [a, '만기', '세금을 뺀 이자까지 받을 돈', F(Term.plan(a, bal).total)], a.bond && bal > 0 && a.bond.every && Bond.dates(a.bond, U.addDays(sel, -1), sel).length && [a, '이자', '세금을 뺀 이자', F(Bond.coupon(a.bond, digitsOf(a)).net)], a.bond && bal > 0 && a.bond.end === sel && [a, '만기', '돌려받을 돈', F(a.bond.face)], isEst(a) && estOf(a).end === sel && [a, '계약 끝나는 날', '', '']].filter(Boolean); });
+  const day = by[sel] ? by[sel][key] : 0, list = Store.txsIn(sel, sel), h = Holiday.name(sel), ddue = due[sel] || [], ends = sel <= today ? [] : S.accounts.filter(a => !a.archived).flatMap(a => { const F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), bal = Store.balances()[a.id].bal; return [a.term && a.term.end === sel && bal > 0 && (p => [a, '만기', p.known ? '세금을 뺀 이자까지 받을 돈' : '원금', F(p.total)])(Term.plan(a, bal)), a.bond && bal > 0 && a.bond.every && Bond.dates(a.bond, U.addDays(sel, -1), sel).length && [a, '이자', '세금을 뺀 이자', F(Bond.coupon(a.bond, digitsOf(a)).net)], a.bond && bal > 0 && a.bond.end === sel && [a, '만기', '돌려받을 돈', F(a.bond.face)], isEst(a) && estOf(a).end === sel && [a, '계약 끝나는 날', '', '']].filter(Boolean); });
   const left = budget - f.expense;
   return `<div class="top wood">${monthTop('', menuBtn())}</div>
     <div class="blk sum"><div class="calsum"><b class="num" role="text" aria-label="${word} ${won(inc ? f.income : f.expense)}">${won(inc ? f.income : f.expense)}</b>${seg('calKind', [['expense', '지출'], ['income', '수입']], App.calKind)}</div>
@@ -394,8 +403,8 @@ function assetRows() {
 function tabAssets() {
   const t = U.today(), rows = assetRows(), total = U.sum(rows.filter(r => r.a.include !== false).map(r => r.krw)), live = rows.filter(r => !r.a.archived), gone = rows.filter(r => r.a.archived);
   const row = r => {
-    const a = r.a, fx = a.currency !== 'KRW', k = kindOf(a), pct = r.basis ? r.gain / Math.abs(r.basis) * 100 : 0, left = a.term ? U.daysBetween(t, a.term.end) : 0;
-    const sub = [a.include === false && '합계에서 뺌', a.term && r.bal > 0 ? (left > 0 ? `만기 ${U.comma(left)}일 전` : '만기가 됐어요') : a.bond && r.bal && U.daysBetween(t, a.bond.end) <= 365 ? (a.bond.end > t ? `만기 ${U.comma(U.daysBetween(t, a.bond.end))}일 전` : '만기가 됐어요') : isEst(a) && estOf(a).kind === 'deposit' ? (estOf(a).end ? (estOf(a).end > t ? `계약 ${U.comma(U.daysBetween(t, estOf(a).end))}일 남음` : '계약이 끝났어요') : '') : k.value && r.bal && Math.abs(r.gain) >= .5 ? (hidden() || !r.basis ? `${k.basis}보다 ${signed(r.gain * Store.rate(a.currency))}` : `${k.basis}보다 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`) : '', r.noRate ? '환율을 적어 주세요' : ''].filter(Boolean).join(', ');
+    const a = r.a, fx = a.currency !== 'KRW', k = kindOf(a), pct = r.basis ? r.gain / Math.abs(r.basis) * 100 : 0, left = a.term && a.term.end ? U.daysBetween(t, a.term.end) : 0, pay = a.term ? Term.rateOn(a.term, t) : 0;
+    const sub = [a.include === false && '합계에서 뺌', a.term && r.bal > 0 ? (!a.term.end ? (pay > 0 ? `연 ${pay}%` : '') : left > 0 ? `만기 ${U.comma(left)}일 전` : '만기가 됐어요') : a.bond && r.bal && U.daysBetween(t, a.bond.end) <= 365 ? (a.bond.end > t ? `만기 ${U.comma(U.daysBetween(t, a.bond.end))}일 전` : '만기가 됐어요') : isEst(a) && estOf(a).kind === 'deposit' ? (estOf(a).end ? (estOf(a).end > t ? `계약 ${U.comma(U.daysBetween(t, estOf(a).end))}일 남음` : '계약이 끝났어요') : '') : k.value && r.bal && Math.abs(r.gain) >= .5 ? (hidden() || !r.basis ? `${k.basis}보다 ${signed(r.gain * Store.rate(a.currency))}` : `${k.basis}보다 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`) : '', r.noRate ? '환율을 적어 주세요' : ''].filter(Boolean).join(', ');
     return `<button class="li" data-act="acct" data-id="${esc(a.id)}"><span class="t">${esc(a.name)}${sub ? `<small>${sub}</small>` : ''}</span><span class="a num ${r.krw < 0 ? 'red' : ''}">${won(r.krw)}${fx && !hidden() ? `<small class="dim">${U.fx(r.bal, a.currency)}</small>` : ''}</span></button>`;
   };
   // 종류별로 묶고 큰 것부터 보여준다. 갚을 돈은 늘 맨 아래
@@ -517,7 +526,7 @@ window.addEventListener('popstate', () => Back.pop());
 
 $('#tabbar').innerHTML = [['cal', 'cal', '달력'], ['list', 'list', '내역'], ['budget', 'pie', '예산'], ['stats', 'bar', '통계'], ['assets', 'wallet', '자산']].map(([k, i, n]) => `<button class="tab" data-tab="${k}"><span>${Icon.svg(i, 24, 2)}</span>${n}</button>`).join('');
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.ready.then(r => setTimeout(() => r.active && r.active.postMessage('pics'), 3000), () => {}); });       // 테마 사진은 화면이 뜬 다음에 천천히 받아 둔다
   // 새 버전을 받으면, 앱을 내려놓을 때 조용히 바꿔 둔다
   let had = !!navigator.serviceWorker.controller, fresh = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; });
@@ -530,13 +539,19 @@ function boot() {
   runDue(); render(); window.scrollTo(0, 0);
   if (!S.accounts.length && !S.txs.length && !multi()) go('start');
 }
+// 앱을 열면 시작 화면부터 보여준다. 설정에서 하루에 한 번만 보거나 끌 수 있고, 아이콘을 길게 눌러 바로 적으러 들어올 때는 건너뛴다
+function greet() {
+  const how = S.settings.hello, t = U.today(); if (!S.accounts.length || !how || App.pages.length) return;
+  if (how === 1) { try { if (localStorage.getItem('moneyfit.hello') === t) return; localStorage.setItem('moneyfit.hello', t); } catch (e) { /* 적어 둘 수 없으면 늘 보여준다 */ } }
+  App.pages = [{ name: 'hello' }]; render(); window.scrollTo(0, 0);
+}
 Store.onSaveError(saveErrorSheet);
 Store.onExternal(() => { S = Store.get(); if (!Sheets.length) render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); Store.sync(); } });
 window.addEventListener('focus', () => { wake(); Store.sync(); });
 setInterval(wake, 60000);
 window.addEventListener('DOMContentLoaded', () => Store.load().then(() => {
-  boot(); shortcut(); if (multi()) Store.refreshOthers().then(tendOthers, () => {});
+  const quick = /^#(new|paste)$/.test(location.hash); boot(); if (!quick) greet(); shortcut(); if (multi()) Store.refreshOthers().then(tendOthers, () => {});
   const n = Store.takeNotice();
   if (n === 'broken') toast('저장된 기록을 읽지 못했어요. 백업 파일을 불러와 주세요');
   if (n === 'bak') toast('보관해 둔 이전 기록을 불러왔어요');
