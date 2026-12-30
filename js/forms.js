@@ -41,23 +41,25 @@ function txForm(opt = {}) {
   // 많이 쓴 것부터. 만든 지 한 달이 안 된 카테고리는 아직 쓴 적이 없어도 바로 앞 카테고리 옆에 둔다
   const catsOf = type => { let was = 0; const fresh = U.addDays(U.today(), -31); return S.categories.filter(c => c.type === type && c.id !== 'i_refund').map((c, i) => { const n = uses[c.id] || 0; return { c, i, n: (was = !n && c.at > fresh ? was : n) }; }).sort((a, b) => (byHandOrder(type) ? 0 : b.n - a.n) || a.i - b.i).map(x => x.c); };
 
-  // home: 맨 위에서 고른 계좌, way: 그 계좌에서 적는 방식 (ways.js). 고칠 때는 어느 계좌든 지출·수입·이체로 둔다
-  let home = t ? t.accountId : lastAcct(opt.kind || 'expense'), own = !!opt.accountId, chosen = own;
-  const list = () => (t ? WAYS.cash : waysOf(Store.account(home), own)), wayOf = k => { const l = list(); return l.find(w => w.k === k) || l.find(w => w.kind === k) || l[0]; };
-  let way = wayOf(t ? (t.kind === 'refund' ? 'income' : t.kind) : opt.way || opt.kind || 'expense');
+  // home: 맨 위에서 고른 계좌, way: 그 계좌에서 적는 방식 (ways.js)
+  const side = t ? sideOf(t) : null;
+  let home = side ? side.home : t ? t.accountId : lastAcct(opt.kind || 'expense'), own = !!opt.accountId || !!side, chosen = own;
+  const list = () => (!t ? waysOf(Store.account(home), own) : own ? editWays(Store.account(home)) : WAYS.cash), wayOf = (k, kind) => { const l = list(); return l.find(w => w.k === k) || l.find(w => w.kind === (kind || k)) || l[0]; };
+  let way = wayOf(side ? side.k : t ? (t.kind === 'refund' ? 'income' : t.kind) : opt.way || opt.kind || 'expense');
   if (way.form) { way.form(Store.account(home), { date: opt.date, still: opt.still }); return; }
   let kind = way.kind, cat = t ? t.categoryId : null, picked = !!t, all = false;
   let chip = '', sums = [], auto = false, guessed = false, savedAt = -1e9;       // 고른 이름, 그 이름으로 자주 적은 금액, 금액을 이름에서 채웠는지, 이어서 저장한 때
   let back = !!way.back || !!t && (t.kind === 'refund' || (t.kind === 'income' && t.categoryId === 'i_refund')), take = !t || t.kind === 'refund';       // 환급인지, 지출에서 뺄지
   const feeWas = t && t.kind === 'transfer' ? Store.feeOf(t.id) : null;
+  const flip = !!t && way.dir === 'in' && t.toAmount != null;      // 받은 쪽에서 보면 받은 금액이 큰 금액이다
   const html = $t`<div class="rec">${recTop('f_date', t ? t.date : opt.date || U.today())}
     <div class="blk"><div class="seg" role="group" id="f_kind"></div>
-      <div class="amt"><div class="between">${whoSelect('f_acct', '')}<span class="hint num" id="f_hint"></span>${t ? '' : $t('<button class="lnk" id="f_sms">문자 붙여넣기</button>')}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" value="${t ? U.maskNumber(String(t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
+      <div class="amt"><div class="between">${whoSelect('f_acct', '')}<span class="hint num" id="f_hint"></span>${t ? '' : $t('<button class="lnk" id="f_sms">문자 붙여넣기</button>')}</div><div class="in"><input id="f_amt" class="num" autocomplete="off" enterkeyhint="next" value="${t ? U.maskNumber(String(flip ? t.toAmount : t.amount), true) : opt.amount ? U.comma(opt.amount) : ''}"><span class="u" id="f_unit"></span></div>
         <div id="f_freq" role="group" aria-label="자주 적는 이름"></div><div id="f_quick"></div>
         <div id="f_feebox"><div class="between"><label for="f_fee" id="f_feel"></label><div class="sfx"><input id="f_fee" class="num" autocomplete="off" enterkeyhint="next" placeholder="없으면 비워 두기" value="${feeWas ? U.maskNumber(String(feeWas.amount), true) : ''}"><span class="u" id="f_feeu"></span></div></div><p class="hint num" id="f_feeh"></p></div></div></div>
     <div class="blk recb">
       <div id="f_tobox"><label class="lab" for="f_to" id="f_tol"></label><select id="f_to"></select></div>
-      <div class="field" id="f_toamtbox"><label for="f_toamt" id="f_toamtl">받는 금액</label><div class="sfx"><input id="f_toamt" class="num" inputmode="decimal" value="${t && t.toAmount != null ? U.maskNumber(String(t.toAmount), true) : ''}"><span class="u" id="f_tounit"></span></div><p class="hint">비워 두면 적어 둔 환율로 계산해요.</p></div>
+      <div class="field" id="f_toamtbox"><label for="f_toamt" id="f_toamtl">받는 금액</label><div class="sfx"><input id="f_toamt" class="num" inputmode="decimal" value="${t && t.toAmount != null ? U.maskNumber(String(flip ? t.amount : t.toAmount), true) : ''}"><span class="u" id="f_tounit"></span></div><p class="hint">비워 두면 적어 둔 환율로 계산해요.</p></div>
       <div class="field" id="f_memobox"><label for="f_memo">메모</label><input id="f_memo" autocomplete="off" enterkeyhint="done" value="${t ? esc(t.memo) : ''}"></div>
       <div id="f_sug" role="group" aria-label="비슷한 이름"></div>
       <div id="f_catbox"><div class="lab">카테고리</div><div class="cats" id="f_cats"></div></div>
@@ -83,7 +85,7 @@ function txForm(opt = {}) {
       const far = /^book:/.test(v || ''), away = special() && !t && way.dir ? $t`<option value="${AWAY}" ${v === AWAY ? 'selected' : ''}>${AWAY_NAME}</option>` : '';
       to.innerHTML = accountsFor(far || v === AWAY ? null : v, home) + (t || way.dir !== 'out' ? '' : otherAccounts(v)) + away || NO_TO;
     };
-    const fillAcct = () => { acct.innerHTML = t ? accountsFor(home) : accountsBy(home); acct.value = home; }; fillAcct(); fillTo(t ? t.toAccountId : lastOther());
+    const fillAcct = () => { acct.innerHTML = t ? accountsFor(home) : accountsBy(home); acct.value = home; }; fillAcct(); fillTo(!t ? lastOther() : way.dir === 'in' || way.via ? t.accountId : t.toAccountId);
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     // 환급: 어떤 지출을 돌려받았는지 고르면 달과 카테고리가 따라온다. 고르지 않으면 이번 달이고, 같은 메모로 적은 환급이 있으면 그때처럼 한다
     let backMonth = t && t.refMonth ? t.refMonth : null, backCat = t && t.kind === 'refund' ? t.categoryId : null, backTx = '';
@@ -172,11 +174,11 @@ function txForm(opt = {}) {
     q('#f_kind').onmousedown = e => e.preventDefault();       // 종류를 바꿔도 금액 칸의 커서와 자판이 그대로 있게
     // 방식을 바꾼다. 매도처럼 따로 있는 창이면 날짜를 가지고 그 창으로 넘어간다
     function turn(k) {
-      const w = wayOf(k), same = w.k === way.k, keep = to.value; if (w.form) { const o = { date: date.value || U.today(), still: true }; closeSheet(); w.form(Store.account(home), o); return false; }
+      const w = wayOf(k, t && way.kind), same = w.k === way.k, keep = to.value; if (w.form) { const o = { date: date.value || U.today(), still: true }; closeSheet(); w.form(Store.account(home), o); return false; }
       if (way.back && !w.back) back = false; way = w; kind = w.kind; if (w.back) back = take = true;
-      fillTo(same && keep !== home ? keep : lastOther()); if (!same) { all = picked = false; sums = []; } return true;
+      fillTo(t ? (keep === home ? lastOther() : keep) : same && keep !== home ? keep : lastOther()); if (!same) { all = false; sums = []; if (!t) picked = false; } return true;
     }
-    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; if (t) { way = wayOf(b.dataset.k); kind = way.kind; all = false; } else { if (!chosen) { home = lastAcct(b.dataset.k); fillAcct(); } if (!turn(b.dataset.k)) return; } paint(); if (!t && memo.value.trim() && kind !== 'transfer' && !back && !way.cat) byName(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
+    q('#f_kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; if (!t && !chosen) { home = lastAcct(b.dataset.k); fillAcct(); } if (!turn(b.dataset.k)) return; paint(); if (!t && memo.value.trim() && kind !== 'transfer' && !back && !way.cat) byName(); if (!t && !U.unmask(amt.value)) amt.focus({ preventScroll: true }); };
     q('#f_quick').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { auto = false; amt.value = U.comma(U.unmask(amt.value) + +b.dataset.v); paintAmt(); return; } const s = e.target.closest('[data-s]'); if (s) { auto = true; amt.value = U.maskNumber(s.dataset.s, true); paintAmt(); } };
     q('#f_quick').onmousedown = e => e.preventDefault();
     q('#f_cats').onclick = e => {
@@ -195,7 +197,10 @@ function txForm(opt = {}) {
     const byName = () => { const g = Quick.guess(memo.value, kind, catsOf(kind), past[kind] || (past[kind] = Quick.learn(recent, kind, catsOf(kind)))); cat = g ? g.id : null; guessed = !!g; paintCats(); paintFreq(); };
     bindAmount(amt, { on: () => { auto = false; paintAmt(); if (kind === 'income' && back) paintBack(); } }); bindAmount(toAmt, { on: paintAmt }); bindAmount(fee, { on: paintAmt }); bindDate(date, paint);
     // 계좌를 바꾸면 그 계좌에 맞는 방식으로 바뀐다
-    acct.onchange = () => { home = acct.value; chosen = true; if (t) fillTo(to.value); else if (!turn(way.k)) return; paint(); }; to.onchange = paint;
+    acct.onchange = () => {
+      const was = home, dir = way.dir; home = acct.value; chosen = true; if (t) own = !plain(Store.account(home)) || (own && !!wayIn(Store.account(home)));
+      if (!turn(way.k)) return; if (t && dir === 'in' && way.dir === 'out') fillTo(was); paint();       // 매수 기록의 계좌를 통장으로 바꾸면 그 통장에서 산 것으로 본다
+    }; to.onchange = paint;
 
     // 카드·은행 문자는 확인 화면에서 읽는다 (paste.js). 금액이나 메모 칸에 바로 붙여 넣어도 알아본다
     if (!t) { q('#f_sms').onclick = pasteNow; [amt, memo].forEach(x => { x.onpaste = e => { const s = e.clipboardData ? e.clipboardData.getData('text') : '', list = Quick.looks(s) ? Quick.any(s) : []; if (list.length) { e.preventDefault(); reviewSheet(list); } }; }); }

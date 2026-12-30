@@ -34,6 +34,17 @@ function waysOf(a, own) {
   const was = k => S.txs.some(t => t.accountId === a.id && t.kind === k && !t.feeOf && !t.sid && !t.rid && t.categoryId !== 'i_interest'), list = waysFor(a);
   return [...list, ...WAYS.cash.slice(0, 2).filter(w => !list.some(x => x.n === w.n) && was(w.k))];
 }
+// 이미 적은 기록을 고칠 때: 목록에서 부르는 말 그대로 연다. 통장 → 주식 계좌 이체는 그 주식 계좌의 '매수'이고, 주식 계좌 → 통장은 '매도'다
+function sideOf(t) {
+  const a = Store.account(t.accountId), b = Store.account(t.toAccountId), x = Store.account(t.asset), at = (acc, k) => ({ home: acc.id, k });
+  if (t.kind === 'transfer' && a && b) { if (wayIn(b)) return at(b, 'in'); if (!['cash', 'point'].includes(a.type) && wayOut(a)) return at(a, 'out'); }
+  if ((t.kind === 'income' || t.kind === 'expense') && a && !t.sid) {
+    if (x) { const w = waysFor(x).find(w => w.via && w.kind === t.kind && (!w.cat || w.cat === t.categoryId)); if (w) return at(x, w.k); }
+    if (!plain(a)) { const w = editWays(a).find(w => !w.via && w.kind === t.kind && w.cat && w.cat === t.categoryId); if (w) return at(a, w.k); }
+  }
+  return null;
+}
+const editWays = a => waysFor(a).filter(w => !w.form || w.k === 'sell').map(w => (w.k !== 'sell' ? w : { k: 'out', n: w.n, kind: 'transfer', dir: 'out', amt: isEst(a) && estOf(a).kind === 'deposit' ? $t('돌려받은 금액') : $t('판 금액'), other: $t('돈을 받은 통장'), fee: $t('수수료') }));
 // 이체를 부르는 말: 통장 → 주식 계좌는 매수, 통장 → 카드 대금은 갚음
 function wayOut(a) { const l = waysFor(a); return l.find(w => w.k === 'out') || l.find(w => w.k === 'sell'); }
 const wayIn = a => (a && a.type !== 'cash' ? waysFor(a).find(w => w.k === 'in') : null);
