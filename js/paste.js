@@ -4,7 +4,7 @@
 const wonOnly = () => S.accounts.filter(a => !a.archived && a.currency === 'KRW');
 const catList = kind => S.categories.filter(c => c.type === kind && c.id !== 'i_refund');
 
-const AWAY = 'away', AWAY_NAME = '머니핏에 없는 계좌', SMALL = '잔돈 입금 모음';      // AWAY: 머니핏에 등록하지 않은 내 계좌. 옮긴 돈으로만 적는다
+const SMALL = '잔돈 입금 모음';
 const placeName = id => (id === AWAY ? AWAY_NAME : acctName(id)), KIND_NAME = { expense: '지출', income: '수입', refund: '환급', transfer: '이체' };
 
 /* ---------- 읽은 것에 계좌, 카테고리, 겹침을 붙인다 ---------- */

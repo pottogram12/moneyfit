@@ -111,6 +111,7 @@ const shiftPeriod = (unit, c, n) => unit === 'day' ? U.addDays(c, n) : unit === 
 const dayLabel = d => `${+d.slice(8)}일 ${U.weekday(d)}요일`;
 const fullDay = d => `${+d.slice(5, 7)}월 ${dayLabel(d)}`;
 const catName = c => (c ? c.name.replace(/\//g, '·') : '카테고리 없음');
+const AWAY = 'away', AWAY_NAME = '머니핏에 없는 계좌';      // 머니핏에 등록하지 않은 내 계좌. 옮긴 돈으로만 적는다
 const acctName = id => { const a = Store.account(id); return a ? a.name : '지운 계좌'; };
 
 /* ---------- 장부 ---------- */
