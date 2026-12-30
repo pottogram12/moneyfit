@@ -12,6 +12,8 @@ const numField = (id, label, unit, v = '', hint = '', ph = '0') => `<div class="
 const dateField = (id, v, label = $t('날짜')) => `<div class="field"><label for="${id}">${label}</label><input type="date" id="${id}" value="${v}"></div>`;
 const footOf = (edit, word = $t('저장')) => `<div class="foot"><div class="row">${edit ? $t('<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>') : ''}<button class="btn cta wood" data-x="save">${word}</button></div></div>`;
 const baseTx = (a, d, t) => ({ currency: a.currency, rate: t && t.date === d ? t.rate : Store.rateAt(a.currency, d) || 1, accountId: a.id, toAccountId: null, categoryId: null, date: d });
+// 큰 금액 위의 줄: 무엇의 금액인지와, 그 금액을 고치는 단추
+const heroTop = (a, label, act) => `<div class="between htop"><span>${label}</span>${act ? `<button class="lnk" data-act="${act[0]}" data-id="${esc(a.id)}">${act[1]}</button>` : ''}</div>`;
 const linkRow = xs => `<div class="links">${xs.filter(Boolean).map(([act, data, word]) => `<button class="lnk" data-act="${act}" ${data}>${word}</button>`).join('')}</div>`;
 
 /* ============================================================ 주식·펀드: 종목 */
@@ -23,11 +25,11 @@ function lotsPage(r, p) {
   const a = r.a, all = lotsOf(a, r), xs = all.filter(x => x.qty > 0).sort((x, y) => y.val - x.val), gone = all.filter(x => !(x.qty > 0)), cost = U.sum(xs.map(x => x.cost)), val = U.sum(xs.map(x => x.val)), cash = +(r.bal - val).toFixed(2), t = U.today(), y = S.txs.filter(k => k.accountId === a.id && k.date >= U.yearStart(t) && k.date <= t);
   const sold = U.sum(y.filter(k => k.kind === 'sell').map(k => k.amount)), div = U.sum(y.filter(k => k.kind === 'income' && k.sid).map(k => k.amount)), id = `data-id="${esc(a.id)}"`, list = Store.txsIn('0000', '9999').filter(k => k.accountId === a.id || k.toAccountId === a.id), max = p.max || 30;
   return $t`<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', $t('계좌 고치기'), id)}</div></div>
-    <div class="blk"><div class="hero"><span>${a.bank ? esc(a.bank) + ' ' : ''}평가금액</span><b class="big num ${r.krw < 0 ? 'red' : ''}">${FA(a, r.bal)}</b>${a.currency !== 'KRW' ? `<p class="say num">${r.noRate ? $t('환율을 적으면 원화로 보여드려요.') : $t`약 ${won(r.krw)}`}</p>` : ''}</div>
+    <div class="blk"><div class="hero">${heroTop(a, `${a.bank ? esc(a.bank) + ' ' : ''}${$t('평가금액')}`, xs.length && !a.archived && ['price', $t('시세 갱신')])}<b class="big num ${r.krw < 0 ? 'red' : ''}">${FA(a, r.bal)}</b>${a.currency !== 'KRW' ? `<p class="say num">${r.noRate ? $t('환율을 적으면 원화로 보여드려요.') : $t`약 ${won(r.krw)}`}</p>` : ''}</div>
       ${facts([xs.length && [$t('종목을 산 금액'), FA(a, cost)], xs.length && [$t('산 금액보다'), plus(a, val - cost) + pctText(val - cost, cost), val < cost ? 'red' : ''], [$t('예수금¹'), FA(a, cash), cash < 0 ? 'red' : ''], sold && [$t('올해 판 이익'), plus(a, sold), sold < 0 ? 'red' : ''], div && [$t('올해 배당'), plus(a, div)]])}
       ${cash < -.004 ? $t`<div class="alert"><span class="grow">예수금이 모자라요. 이 계좌로 보낸 돈을 이체로 적거나 예수금을 맞춰 주세요.</span><button class="btn sm" data-act="cashFix" ${id}>맞추기</button></div>` : ''}
-      ${a.archived ? $t`<div class="row acts"><button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button></div>` : $t`<div class="row acts"><button class="btn cta wood" data-act="buy" ${id}>매수</button><button class="btn line" data-act="lotSell" ${id}>매도</button></div>
-      ${linkRow([xs.length && ['price', id, $t('시세 갱신')], xs.length && ['dividend', id, $t('배당 적기')], ['cashFix', id, $t('예수금 맞추기')], ['hold', id, $t('가진 종목 등록')]])}`}<p class="hint">¹ 종목을 사고 남아 있는 현금</p></div>
+      ${a.archived ? $t`<div class="row acts"><button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button></div>` : $t`${wayButtons(a)}
+      ${linkRow([...wayLinks(a), ['cashFix', id, $t('예수금 맞추기')], ['hold', id, $t('가진 종목 등록')]])}`}<p class="hint">¹ 종목을 사고 남아 있는 현금</p></div>
     <div class="blk"><h2>종목</h2>${xs.map(x => lotRow(x)).join('') || $t('<p class="dim">지금 가지고 있는 종목이 없어요.</p>')}${gone.length ? $t`<details class="more"><summary>다 판 종목 ${gone.length}개</summary>${gone.map(x => `<button class="li" data-act="stock" ${id} data-sid="${esc(x.id)}"><span class="t">${esc(x.name)}</span><span class="a num ${x.sold < 0 ? 'red' : 'dim'}">${plus(a, x.sold)}</span></button>`).join('')}</details>` : ''}</div>
     <div class="blk list">${list.length ? ledger(list, a, max) + (list.length > max ? $t('<button class="lnk" data-act="acctMore">더 보기</button>') : '') : $t('<p class="empty">아직 기록이 없어요.</p>')}</div>`;
 }
@@ -51,39 +53,41 @@ const sameName = (a, n) => (a.stocks || []).find(x => x.name === n);
 const doneStock = (msg = $t('저장했어요')) => Store.flush().then(() => { closeSheets(); render(); toast(msg); }, () => { closeSheets(); render(); saveErrorSheet(); });
 const shortSay = s => toast($t`${U.fmtDay(s.date)}에는 ${qtyText(s.qty)}만 가지고 있었어요`);
 
-function buyForm(accountId, sid, t) {
-  const a = Store.account(t ? t.accountId : accountId); if (!a) return; const pick = stockPick(a, t ? t.sid : sid), r = Store.balances()[a.id], cash = r.bal - Store.worth(r);
-  openSheet($t('매수'), $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div><div class="field" id="k_newbox"><label for="k_new">종목 이름</label><input id="k_new" autocomplete="off" maxlength="40" placeholder="종목 이름"></div>
-    ${numField('k_qty', $t('수량'), $t('주', '주식'), t && t.qty)}${numField('k_price', $t('1주 가격'), unitOf(a.currency), t && t.price)}${numField('k_fee', $t('수수료'), unitOf(a.currency), t && t.fee ? t.fee : '', $t('없으면 비워 두세요. 산 금액에 더해요.'))}${dateField('k_date', t ? t.date : U.today(), $t('산 날짜'))}
-    <div class="note num" id="k_sum" style="margin-top:20px"></div>${footOf(t)}`, box => {
+// 산 돈이 나온 곳, 판 돈이 들어간 곳: 예수금이거나 통화가 같은 통장. 통장을 고르면 이체도 함께 적는다
+const moneyAt = (a, id, label, on = '') => { const xs = sameCur(a).filter(plain); return xs.length ? `<div class="field"><label for="${id}">${label}</label><select id="${id}"><option value="">${$t('이 계좌의 예수금')}</option>${toOptions(xs, on)}</select></div>` : `<input type="hidden" id="${id}" value="">`; };
+const alsoMove = (a, d, from, to, amount) => { if (amount > 0) Store.addTx({ ...baseTx(a, d), kind: 'transfer', amount: +amount.toFixed(2), accountId: from, toAccountId: to, memo: '', createdAt: Date.now() - 1 }); };
+const noStock = (a, k, title, opt) => recSheet({ a, k, title, date: ['k_date', ''], opt, foot: '', body: $t('<p class="empty">가지고 있는 종목이 없어요.<br>매수를 먼저 적거나, 계좌 화면에서 가진 종목을 등록해 주세요.</p>') }, () => {});
+function buyForm(accountId, sid, t, opt = {}) {
+  const a = Store.account(t ? t.accountId : accountId); if (!a) return; const pick = stockPick(a, t ? t.sid : sid), r = Store.balances()[a.id], cash = r.bal - Store.worth(r), last = t ? null : S.txs.slice().reverse().find(x => x.kind === 'transfer' && x.toAccountId === a.id);
+  recSheet({ a, t, k: 'buy', title: $t('매수'), date: ['k_date', $t('산 날짜')], opt, tail: $t('<div class="note num" id="k_sum" style="margin-top:20px"></div>'), foot: footOf(t), body: $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div><div class="field" id="k_newbox"><label for="k_new">종목 이름</label><input id="k_new" autocomplete="off" maxlength="40" placeholder="종목 이름"></div>
+    ${numField('k_qty', $t('수량'), $t('주', '주식'), t && t.qty)}${numField('k_price', $t('1주 가격'), unitOf(a.currency), t && t.price)}${numField('k_fee', $t('수수료'), unitOf(a.currency), t && t.fee ? t.fee : '', $t('없으면 비워 두세요. 산 금액에 더해요.'))}${t ? '' : moneyAt(a, 'k_from', $t('돈을 낸 곳'), cash < .005 && last ? last.accountId : '')}` }, box => {
     const q = s => box.querySelector(s), v = s => U.unmask(q(s).value), sel = q('#k_sid'); if (!t && !sid && pick.xs.length) sel.value = pick.xs[0].id;
-    const paint = () => { q('#k_newbox').hidden = !!sel.value; const sum = v('#k_qty') * v('#k_price') + v('#k_fee'); q('#k_sum').innerHTML = sum ? $t`모두 <b>${FA(a, sum)}</b>${t ? '' : $t`<br>사고 나면 예수금 ${FA(a, cash - sum)}`}${!t && cash - sum < -.004 ? $t('<br>예수금이 모자라요. 통장에서 보낸 돈을 이체로 적으면 맞춰져요.') : ''}` : $t('수량과 가격을 적으면 합계를 보여드려요.'); };
-    sel.onchange = paint; ['#k_qty', '#k_price', '#k_fee'].forEach(s => bindAmount(q(s), { on: paint }));
+    const paint = () => { q('#k_newbox').hidden = !!sel.value; const sum = v('#k_qty') * v('#k_price') + v('#k_fee'), bank = from() && Store.account(from()); q('#k_sum').innerHTML = sum ? $t`모두 <b>${FA(a, sum)}</b>${t ? '' : bank ? $t`<br>${esc(bank.name)}에서 나간 돈도 함께 적어요.` : $t`<br>사고 나면 예수금 ${FA(a, cash - sum)}`}${!t && !bank && cash - sum < -.004 ? $t('<br>예수금이 모자라요. 돈을 낸 통장을 고르거나 입금을 먼저 적어 주세요.') : ''}` : $t('수량과 가격을 적으면 합계를 보여드려요.'); }, from = () => (q('#k_from') ? q('#k_from').value : '');
+    sel.onchange = paint; if (q('#k_from')) q('#k_from').onchange = paint; ['#k_qty', '#k_price', '#k_fee'].forEach(s => bindAmount(q(s), { on: paint }));
     q('[data-x="save"]').onclick = () => {
       const qty = v('#k_qty'), price = v('#k_price'), fee = v('#k_fee'), d = q('#k_date').value || U.today(), name = q('#k_new').value.trim(); if (!sel.value && !name) { toast($t('종목 이름을 적어 주세요')); q('#k_new').focus(); return; } if (!(qty > 0)) { toast($t('수량을 적어 주세요')); q('#k_qty').focus(); return; } if (!(price > 0)) { toast($t('1주 가격을 적어 주세요')); q('#k_price').focus(); return; }
       const old = sel.value || (sameName(a, name) || {}).id, p0 = { ...baseTx(a, d, t), kind: 'buy', qty, price, fee, amount: +(qty * price + fee).toFixed(2), memo: t ? t.memo : '' };
       if (t) { const s = [t.sid, old].filter(Boolean).map(k => Store.shortOf(a.id, k, { skip: t.id, add: k === old ? { ...p0, sid: k, createdAt: t.createdAt } : null })).find(Boolean); if (s) { shortSay(s); return; } }
-      const k = old || Store.addStock(a.id, name); if (t) Store.updateTx(t.id, { ...p0, sid: k }); else Store.addTx({ ...p0, sid: k }); doneStock();
+      const k = old || Store.addStock(a.id, name); if (t) Store.updateTx(t.id, { ...p0, sid: k }); else { if (from()) alsoMove(a, d, from(), a.id, p0.amount); Store.addTx({ ...p0, sid: k }); } doneStock();
     };
     if (t) q('[data-x="del"]').onclick = () => { const s = Store.shortOf(a.id, t.sid, { skip: t.id }); if (s) { toast($t('이 매수를 지우면 판 수량이 가진 수량보다 많아져요. 매도 기록을 먼저 지워 주세요')); return; } deleteTx(t); };
     paint();
   });
 }
-function lotSellForm(accountId, sid, t) {
-  const a = Store.account(t ? t.accountId : accountId); if (!a) return; const pick = stockPick(a, t ? t.sid : sid, true); if (!pick.xs.length) { toast($t('팔 수 있는 종목이 없어요')); return; }
-  openSheet($t('매도'), $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div>${numField('k_qty', $t('수량'), $t('주', '주식'), t && t.qty)}<div class="chips" style="margin-top:8px"><button class="chip" data-x="all">전부</button><button class="chip" data-x="half">절반</button></div>
-    ${numField('k_price', $t('1주 가격'), unitOf(a.currency), t && t.price)}${numField('k_fee', $t('수수료와 세금'), unitOf(a.currency), t && t.fee ? t.fee : '', $t('증권사가 뗀 금액이에요. 없으면 비워 두세요.'))}${dateField('k_date', t ? t.date : U.today(), $t('판 날짜'))}
-    <div class="note num" id="k_sum" style="margin-top:20px"></div>${footOf(t)}`, box => {
+function lotSellForm(accountId, sid, t, opt = {}) {
+  const a = Store.account(t ? t.accountId : accountId); if (!a) return; const pick = stockPick(a, t ? t.sid : sid, true); if (!pick.xs.length) { noStock(a, 'lotSell', $t('매도'), opt); return; }
+  recSheet({ a, t, k: 'lotSell', title: $t('매도'), date: ['k_date', $t('판 날짜')], opt, tail: $t('<div class="note num" id="k_sum" style="margin-top:20px"></div>'), foot: footOf(t), body: $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div>${numField('k_qty', $t('수량'), $t('주', '주식'), t && t.qty)}<div class="chips" style="margin-top:8px"><button class="chip" data-x="all">전부</button><button class="chip" data-x="half">절반</button></div>
+    ${numField('k_price', $t('1주 가격'), unitOf(a.currency), t && t.price)}${numField('k_fee', $t('수수료와 세금'), unitOf(a.currency), t && t.fee ? t.fee : '', $t('증권사가 뗀 금액이에요. 없으면 비워 두세요.'))}${t ? '' : moneyAt(a, 'k_to', $t('받은 곳'))}` }, box => {
     const q = s => box.querySelector(s), v = s => U.unmask(q(s).value), sel = q('#k_sid'), date = q('#k_date'); if (!t && !sid) sel.value = pick.xs[0].id;
     // 그날 가지고 있던 수량과 산 금액 (고치는 중이면 이 기록은 빼고)
     const at = () => { const st = Store.balancesAt(date.value || U.today())[a.id], x = lotsOf(a, st).find(k => k.id === sel.value) || { qty: 0, cost: 0 }; return t && t.sid === sel.value && t.date <= (date.value || U.today()) ? { qty: +(x.qty + t.qty).toFixed(9), cost: x.cost + (t.qty * t.price - (t.fee || 0) - t.amount) } : x; };
-    const paint = () => { const x = at(), n = v('#k_qty'), p = v('#k_price'); if (!n || !p) { q('#k_sum').textContent = $t`${qtyText(x.qty)} 가지고 있어요. 평균 가격 ${unitText(a, x.qty ? x.cost / x.qty : 0)}`; return; } const got = n * p - v('#k_fee'), g = got - (x.qty ? x.cost * Math.min(1, n / x.qty) : 0); q('#k_sum').innerHTML = $t`${g >= 0 ? $t('이익') : $t('손실')} <b class="${g < 0 ? 'red' : ''}">${plus(a, g)}</b><br>받는 돈 ${FA(a, got)}은 예수금에 들어가요.`; };
-    sel.onchange = paint; date.onchange = paint; ['#k_qty', '#k_price', '#k_fee'].forEach(s => bindAmount(q(s), { on: paint }));
+    const paint = () => { const x = at(), n = v('#k_qty'), p = v('#k_price'); if (!n || !p) { q('#k_sum').textContent = $t`${qtyText(x.qty)} 가지고 있어요. 평균 가격 ${unitText(a, x.qty ? x.cost / x.qty : 0)}`; return; } const got = n * p - v('#k_fee'), g = got - (x.qty ? x.cost * Math.min(1, n / x.qty) : 0); q('#k_sum').innerHTML = $t`${g >= 0 ? $t('이익') : $t('손실')} <b class="${g < 0 ? 'red' : ''}">${plus(a, g)}</b><br>${bank() ? $t`받는 돈 ${FA(a, got)}은 ${esc(acctName(bank()))}에 넣어요.` : $t`받는 돈 ${FA(a, got)}은 예수금에 들어가요.`}`; }, bank = () => (q('#k_to') ? q('#k_to').value : '');
+    sel.onchange = paint; date.onchange = paint; if (q('#k_to')) q('#k_to').onchange = paint; ['#k_qty', '#k_price', '#k_fee'].forEach(s => bindAmount(q(s), { on: paint }));
     [['all', 1], ['half', 2]].forEach(([k, n]) => { q(`[data-x="${k}"]`).onclick = () => { const x = at(); q('#k_qty').value = U.maskNumber(String(n === 1 ? x.qty : a.currency === 'KRW' && x.qty % 1 === 0 ? Math.floor(x.qty / 2) : +(x.qty / 2).toFixed(6)), true); paint(); }; });
     q('[data-x="save"]').onclick = () => {
       const qty = v('#k_qty'), price = v('#k_price'), fee = v('#k_fee'), d = date.value || U.today(); if (!(qty > 0)) { toast($t('수량을 적어 주세요')); q('#k_qty').focus(); return; } if (!(price > 0)) { toast($t('1주 가격을 적어 주세요')); q('#k_price').focus(); return; }
       const p = { ...baseTx(a, d, t), kind: 'sell', sid: sel.value, qty, price, fee, amount: 0, memo: t ? t.memo : '' }, s = Store.shortOf(a.id, sel.value, { skip: t && t.id, add: { ...p, ...(t ? { createdAt: t.createdAt } : {}) } }); if (s) { shortSay(s); return; }
-      if (t) Store.updateTx(t.id, p); else Store.addTx(p); doneStock();
+      if (t) Store.updateTx(t.id, p); else { Store.addTx(p); if (bank()) Store.addTx({ ...baseTx(a, d), kind: 'transfer', amount: +(qty * price - fee).toFixed(2), toAccountId: bank(), memo: '', createdAt: Date.now() + 1 }); } doneStock();
     };
     if (t) q('[data-x="del"]').onclick = () => deleteTx(t);
     paint();
@@ -118,9 +122,9 @@ function priceForm(accountId, t, only) {
     if (t) q('[data-x="del"]').onclick = () => deleteTx(t); else q('#k_p0').focus({ preventScroll: true });
   });
 }
-function dividendForm(accountId, sid) {
-  const a = Store.account(accountId), pick = stockPick(a, sid, true); if (!pick.xs.length) { toast($t('가지고 있는 종목이 없어요')); return; }
-  openSheet($t('배당 적기'), $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div>${numField('k_amt', $t('세금을 빼고 받은 배당'), unitOf(a.currency), '', $t('수입의 이자·배당으로 적고, 이 계좌의 예수금에 더해요.'))}${dateField('k_date', U.today(), $t('받은 날짜'))}${footOf(false)}`, box => {
+function dividendForm(accountId, sid, opt = {}) {
+  const a = Store.account(accountId), pick = stockPick(a, sid, true); if (!pick.xs.length) { noStock(a, 'dividend', $t('배당 적기'), opt); return; }
+  recSheet({ a, k: 'dividend', title: $t('배당 적기'), date: ['k_date', $t('받은 날짜')], opt, foot: footOf(false), body: $t`<div class="field" style="margin-top:8px"><label for="k_sid">종목</label>${pick.html}</div>${numField('k_amt', $t('세금을 빼고 받은 배당'), unitOf(a.currency), '', $t('수입의 이자·배당으로 적고, 이 계좌의 예수금에 더해요.'))}` }, box => {
     const q = s => box.querySelector(s); if (!sid) q('#k_sid').value = pick.xs[0].id; bindAmount(q('#k_amt'));
     q('[data-x="save"]').onclick = () => { const v = U.unmask(q('#k_amt').value), k = q('#k_sid').value; if (!(v > 0)) { toast($t('금액을 적어 주세요')); q('#k_amt').focus(); return; } Store.addTx({ ...baseTx(a, q('#k_date').value || U.today()), kind: 'income', amount: v, sid: k, categoryId: Store.category('i_interest') ? 'i_interest' : 'i_etc', memo: $t`${stockName(a, k)} 배당` }); doneStock(); };
     q('#k_amt').focus({ preventScroll: true });
@@ -162,7 +166,7 @@ function estPage(r, p) {
   return $t`<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', $t('계좌 고치기'), id)}</div></div>
     <div class="blk"><div class="hero"><span>${loans.length ? $t('대출을 뺀 내 몫') : dep ? $t('보증금') : $t('시세')}</span><b class="big num ${r.krw - owed < 0 ? 'red' : ''}">${won(r.krw - owed)}</b></div>
       ${facts([loans.length && [dep ? $t('보증금') : $t('시세'), FA(a, r.bal)], ...loans.map(x => [esc(x.name), `-${won(-Math.min(0, Store.balances()[x.id].bal) * Store.rate(x.currency))}`, 'red']), !dep && moved && [$t('산 가격'), FA(a, r.basis)], !dep && moved && [$t('산 가격보다'), plus(a, r.gain) + pctText(r.gain, r.basis), r.gain < 0 ? 'red' : ''], e.end && [$t('계약 끝나는 날'), `${U.fmtDay(e.end)}, ${left > 0 ? $t`${U.comma(left)}일 남음` : left === 0 ? $t('오늘') : $t`${U.comma(-left)}일 지남`}`, left < 0 ? 'red' : ''], r.sold && [$t`팔아서 ${r.sold > 0 || hidden() ? $t('얻은 이익') : $t('본 손실')}`, FA(a, Math.abs(r.sold))], r.bal && !dep && [$t('시세를 적은 날'), U.relDays(r.last)]])}
-      <div class="row acts">${a.archived ? $t`<button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button>` : `<button class="btn cta wood" data-act="value" ${id}>${dep ? $t('보증금 고치기') : $t('시세 갱신')}</button><button class="btn line" data-act="sell" ${id}>${dep ? $t('돌려받음') : $t('매도 기록')}</button>`}</div>${a.archived ? '' : linkRow([['est', id, $t('대출과 계약 정하기')]])}</div>
+      <div class="row acts">${a.archived ? $t`<button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button>` : `<button class="btn cta wood" data-act="value" ${id}>${dep ? $t('보증금 고치기') : $t('시세 갱신')}</button><button class="btn line" data-act="way" data-v="sell" ${id}>${dep ? $t('반환') : $t('매도')}</button>`}</div>${a.archived ? '' : linkRow([['way', `${id} data-v="in"`, dep ? $t('보증금 더 냄') : $t('매수 대금 적기')], ['est', id, $t('대출과 계약 정하기')]])}</div>
     <div class="blk"><h2>올해 이 집에 오간 돈</h2>${f.list.length ? facts([...cats.map(([c, v]) => [esc(catName(Store.category(c))), `-${won(v)}`]), f.in && [$t('받은 돈'), `+${won(f.in)}`, 'inc'], [$t('합계'), `<b>${signed(f.in - f.out)}</b>`, f.in < f.out ? 'red' : '']]) : $t`<p class="dim">대출 이자, 재산세, 수리비, 관리비${dep ? '' : $t(', 받은 월세')}를 여기에서 적으면 한 해에 얼마가 드는지 모아 보여드려요.</p>`}
       ${a.archived ? '' : $t`<div class="row acts"><button class="btn line" data-act="assetTx" data-v="expense" ${id}>쓴 돈 적기</button>${dep ? '' : $t`<button class="btn line" data-act="assetTx" data-v="income" ${id}>받은 돈 적기</button>`}</div><p class="hint">달마다 나가는 돈은 고정 지출·수입에서 관련 자산을 골라 두면 저절로 모여요.</p>`}</div>
     ${f.list.length ? $t`<div class="blk list"><h2 style="padding-bottom:16px">올해 기록</h2>${dayGroups(f.list.slice().sort((x, y) => (x.date < y.date ? 1 : -1)), 60, { full: true, where: true })}</div>` : ''}${own.length ? `<div class="blk list">${ledger(own, a, p.max || 30)}</div>` : ''}`;
@@ -187,9 +191,9 @@ const digitsOf = a => (CURRENCIES[a.currency] || {}).digits || 0;
 function bondPage(r, p) {
   const a = r.a, b = a.bond, id = `data-id="${esc(a.id)}"`, t = U.today(), c = b.every ? Bond.coupon(b, digitsOf(a)) : null, nx = Bond.next(b), due = bondDue(a), left = U.daysBetween(t, b.end), y = U.sum(S.txs.filter(k => k.asset === a.id && k.kind === 'income' && k.date >= U.yearStart(t) && k.date <= t).map(k => k.krw || 0)), own = Store.txsIn('0000', '9999').filter(k => k.accountId === a.id || k.toAccountId === a.id || k.asset === a.id), n = Bond.dates(b, b.paid, b.end).length;
   return $t`<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', $t('계좌 고치기'), id)}</div></div>
-    <div class="blk"><div class="hero"><span>${a.bank ? esc(a.bank) + ' ' : ''}평가금액</span><b class="big num">${FA(a, r.bal)}</b>${a.currency !== 'KRW' ? $t`<p class="say num">약 ${won(r.krw)}</p>` : ''}</div>
+    <div class="blk"><div class="hero">${heroTop(a, `${a.bank ? esc(a.bank) + ' ' : ''}${$t('평가금액')}`, !a.archived && ['value', $t('평가금액 갱신')])}<b class="big num">${FA(a, r.bal)}</b>${a.currency !== 'KRW' ? $t`<p class="say num">약 ${won(r.krw)}</p>` : ''}</div>
       ${facts([[$t('산 금액'), FA(a, r.basis)], Math.abs(r.gain) >= .005 && [$t('산 금액보다'), plus(a, r.gain) + pctText(r.gain, r.basis), r.gain < 0 ? 'red' : ''], [$t('만기일'), `${U.fmtDay(b.end)}${left > 0 ? $t`, ${U.comma(left)}일 남음` : ''}`], [$t('만기에 돌려받을 돈'), FA(a, b.face)], c && nx && [$t('다음 이자 받는 날'), U.fmtDay(nx)], c && [$t('한 번에 받는 이자'), `${FA(a, c.net)}${c.tax ? $t(' (세금 뺌)') : ''}`], c && n > 0 && [$t('만기까지 남은 이자'), FA(a, c.net * n)], y && [$t('올해 받은 이자'), `+${won(y)}`]])}
-      <div class="row acts">${a.archived ? $t`<button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button>` : due ? $t`<button class="btn cta wood" data-act="bondDue" ${id}>${due.over ? $t('만기 처리') : $t('이자 받음')}</button><button class="btn line" data-act="value" ${id}>평가금액 갱신</button>` : $t`<button class="btn cta wood" data-act="value" ${id}>평가금액 갱신</button><button class="btn line" data-act="sell" ${id}>매도 기록</button>`}</div>${a.archived ? '' : linkRow([['bond', id, $t('이자·만기 고치기')]])}</div>
+      ${a.archived ? $t`<div class="row acts"><button class="btn cta wood" data-act="unhide" ${id}>다시 꺼내기</button></div>` : wayButtons(a, due ? `<button class="btn cta wood" data-act="bondDue" ${id}>${due.over ? $t('만기 처리') : $t('이자 받음')}</button>` : '')}${a.archived ? '' : linkRow([...wayLinks(a, due), ['bond', id, $t('이자·만기 고치기')]])}</div>
     <div class="blk list">${own.length ? ledger(own, a, p.max || 60) : $t('<p class="empty">아직 기록이 없어요.</p>')}</div>`;
 }
 function bondForm(id) {

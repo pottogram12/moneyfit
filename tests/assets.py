@@ -19,7 +19,7 @@ with sync_playwright() as p:
     def put(pg, **k):
         for i, v in k.items():
             e = box(pg).locator('#' + i); e.select_option(v) if e.evaluate('e=>e.tagName') == 'SELECT' else e.fill(str(v))
-    def act(pg, a, n=0): pg.locator(f'#view [data-act="{a}"]').nth(n).click(); pg.wait_for_timeout(150)
+    def act(pg, a, n=0): x = pg.locator(f'#view [data-act="{a}"]'); (x if x.count() else pg.locator(f'#view [data-act="way"][data-v="{a}"]')).nth(n).click(); pg.wait_for_timeout(150)     # 2.4.4부터 계좌 화면의 단추는 way
     def facts(pg): return pg.evaluate("()=>Object.fromEntries([...document.querySelectorAll('#view .facts > *')].map(e=>{const x=e.querySelectorAll('span,b,dt,dd');return x.length>1?[x[0].textContent,x[1].textContent]:[e.textContent,'']}))")
     text = lambda pg: pg.inner_text('#view'); hero = lambda pg: pg.inner_text('.hero .big'); toast = lambda pg: pg.inner_text('#toast')
     st = lambda pg, n: pg.evaluate("n=>{const a=S.accounts.find(x=>x.name===n),b=Store.balances()[a.id];return {bal:b.bal,basis:b.basis,gain:b.gain,sold:b.sold,h:Object.values(b.h||{}).map(x=>[x.qty,x.cost,x.price,x.val]),id:a.id,archived:!!a.archived}}", n)
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     c, pg = ctx('2027-03-10T12:00:00+09:00'); pg.evaluate("()=>{Store.addAccount({name:'통장',opening:5000000,openingDate:'2027-01-01'});Store.addAccount({name:'주택 대출',type:'debt',opening:-120000000,openingDate:'2027-01-01'});Store.addAccount({name:'우리 집',type:'estate',opening:350000000,openingBasis:300000000,openingDate:'2027-01-01'});home('assets')}")
     tot = lambda: pg.evaluate('()=>Store.totalKRW?Store.totalKRW().total:Store.totalKRWAt(U.today()).total'); t0 = pg.evaluate("()=>Store.totalKRWAt(U.today()).total")
     pg.evaluate("()=>go('acct',{id:S.accounts[2].id})"); act(pg, 'est'); box(pg).locator('[data-l]').first.click(); put(pg, h_end='2027-05-01'); save(pg); check('대출을 뺀 내 몫', hero(pg) == '230,000,000원' and '52일 남음' in facts(pg).get('계약 끝나는 날', ''), (hero(pg), facts(pg))); check('총자산은 바뀌지 않음', pg.evaluate("()=>Store.totalKRWAt(U.today()).total") == t0)
-    act(pg, 'assetTx', 0); v = box(pg).locator('#f_asset').input_value(); put(pg, f_amt='180000', f_memo='재산세'); save(pg); check('이 집에 쓴 돈 적기: 관련 자산이 골라져 있음', v and '180,000원' in text(pg), v); act(pg, 'assetTx', 1); put(pg, f_amt='500000', f_memo='월세'); save(pg); f = facts(pg); check('올해 오간 돈 합계', '+320,000원' in f.get('합계', ''), f)
+    act(pg, 'assetTx', 0); v = box(pg).locator('#f_acct').input_value() == pg.evaluate('()=>S.accounts[2].id'); put(pg, f_amt='180000', f_memo='재산세'); save(pg); check('이 집에 쓴 돈 적기: 관련 자산이 골라져 있음', v and '180,000원' in text(pg), v); act(pg, 'assetTx', 1); put(pg, f_amt='500000', f_memo='월세'); save(pg); f = facts(pg); check('올해 오간 돈 합계', '+320,000원' in f.get('합계', ''), f)
     m = month(pg); check('집에 쓴 돈도 보통 지출과 수입', m['out'] == 180000 and m['in'] == 500000, m)
     pg.evaluate("()=>openTx(S.txs.find(t=>t.memo==='재산세').id)"); put(pg, f_asset=''); save(pg); check('관련 자산을 지우면 집 화면에서 빠짐', '+500,000원' in facts(pg).get('합계', ''), facts(pg))
     pg.evaluate("()=>ruleForm()"); put(pg, q_name='대출 이자', q_amt='400000'); n = box(pg).locator('#q_asset').count(); put(pg, q_asset=pg.evaluate("()=>S.accounts[2].id")) if n else None; save(pg); pg.wait_for_timeout(200); r = pg.evaluate("()=>({r:S.recurring.map(r=>r.asset===S.accounts[2].id),n:Store.planned?1:0})"); check('고정 지출에 관련 자산', n == 1 and r['r'] == [True], r)

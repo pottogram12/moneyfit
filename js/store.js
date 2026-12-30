@@ -59,6 +59,7 @@ const DEFAULT_SETTINGS = {
   gAt: null,              // 마지막으로 구글 드라이브에 백업한 시각
   backupSnooze: null,     // 이 날까지 백업 알림을 쉰다
   homeSnooze: null,       // 아이폰: 홈 화면에 추가하라는 알림을 이 날까지 쉰다
+  catSet: false,          // 맨 끝에 붙던 카테고리를 제자리로 옮겼는지 (2.4.4)
   catMine: null,          // 카테고리 순서를 직접 정한 종류 { expense: true }. 정하지 않았으면 기록 창에 많이 쓴 것부터 나온다
   refundAsked: false,     // 옛 환급 기록을 옮길지 물어봤는지
   sample: false,          // 예시 데이터를 보고 있는지
@@ -486,9 +487,9 @@ const Store = (() => {
   // 이체에 딸린 수수료: 따로 적은 지출이고, feeOf가 그 이체를 가리킨다. 이체를 고치거나 지우면 함께 바뀐다
   const feeOf = id => db.txs.find(t => t.feeOf === id) || null;
   const feeCat = () => { const has = f => db.categories.find(c => c.type === 'expense' && f(c)); return (has(c => c.id === 'c_fee') || has(c => /수수료/.test(c.name)) || has(c => c.id === 'c_etc_e') || has(() => true) || {}).id || null; };
-  function setFee(id, amount, accId, name = '') {
+  function setFee(id, amount, accId, name = '', word = $t('수수료')) {
     const t = tx(id), old = feeOf(id), a = account(accId); if (!t || !a || !(amount > 0)) { if (old) removeTx(old.id); return null; }
-    const p = { date: t.date, kind: 'expense', amount, currency: a.currency, rate: (a.currency === t.currency ? t.rate : rateAt(a.currency, t.date)) || 1, accountId: a.id, toAccountId: null, memo: $t`${t.memo || name} 수수료`.trim(), categoryId: old && category(old.categoryId) ? old.categoryId : feeCat(), createdAt: (t.createdAt || Date.now()) - 1, seq: t.seq != null ? t.seq : null, feeOf: id };
+    const p = { date: t.date, kind: 'expense', amount, currency: a.currency, rate: (a.currency === t.currency ? t.rate : rateAt(a.currency, t.date)) || 1, accountId: a.id, toAccountId: null, memo: `${t.memo || name} ${word}`.trim(), categoryId: old && category(old.categoryId) ? old.categoryId : feeCat(), createdAt: (t.createdAt || Date.now()) - 1, seq: t.seq != null ? t.seq : null, feeOf: id };
     if (old) { updateTx(old.id, p); return old; } return addTx(p);
   }
   function removeTx(id) { const old = tx(id), fee = old && feeOf(id); if (fee) removeTx(fee.id); if (old && old.kind === 'move' && old.peer) later(old.peer.book, d => { d.txs = d.txs.filter(x => x.id !== old.peer.tx); }); db.txs = db.txs.filter(t => t.id !== id); removed.add(id); if (old && old.sid && STOCK.includes(old.kind)) regain(old.accountId); put(); }

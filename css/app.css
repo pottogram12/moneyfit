@@ -96,6 +96,8 @@ svg{flex:none;display:block}img{display:block}
 .led .tx{min-height:52px;gap:10px}.led .d{flex:none;width:2.75rem;font-size:.9375rem;color:var(--dim)}
 .empty{text-align:center;color:var(--dim);line-height:1.7;padding:34px 0}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:3px;border-radius:14px;background:var(--tint)}
+.seg:has(>:nth-child(5)){display:flex;overflow-x:auto;scrollbar-width:none}.seg:has(>:nth-child(5)) button{flex:1 1 auto;padding:0 6px;white-space:nowrap}html:not([lang="ko"]) .seg:has(>:nth-child(5)) button{font-size:.875rem}
+html[data-fs="xl"]:not([lang="ko"]) .seg:has(>:nth-child(5)) button{font-size:.75rem;padding:0 3px}
 .seg button{min-height:42px;border-radius:11px;text-align:center;font-size:1rem;color:var(--dim)}.seg button.on{background:var(--m1);color:var(--ink);font-weight:700}
 .topcat{display:flex;align-items:center;gap:26px;width:100%;padding:8px 0 20px}.topcat .donut{width:124px;height:124px}.topcat .grow{line-height:1.45}.topcat b{display:block;font-size:min(1.375rem,6vw);white-space:nowrap}.topcat small{display:block;font-size:.9375rem;color:var(--dim)}html[data-fs="xl"] .topcat{gap:16px}html[data-fs="xl"] .donut{width:104px;height:104px}
 .cat{min-height:52px}.cat>i{width:12px;height:12px;border-radius:50%;flex:none}.cat .p{font-size:.9375rem;color:var(--dim)}.cat .a{min-width:5.75rem}
@@ -149,7 +151,12 @@ input:focus,select:focus{border-color:var(--ink);outline:0}
 .sp{position:relative;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#fff;border-radius:20px 20px 0 0;padding:0 24px calc(24px + var(--safe-b));animation:up .22s ease-out}
 .sheet.full .sp{height:100vh;height:100dvh;max-height:none;border-radius:0;padding-bottom:0;background:var(--bg);display:flex;flex-direction:column}
 .sh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 0 8px;margin-right:-10px;position:sticky;top:0;background:inherit;z-index:3}.sh h2{font-size:1.375rem;line-height:1.35;font-weight:700}
-.sheet.full .sh{display:none}
+.sheet.full .sh{display:none}.sheet.still .sp{animation:none}
+/* 기록 창에서 계좌를 고르는 칸. 여기서 고른 계좌에 맞춰 적는 방식이 바뀐다 */
+.amt .in input::placeholder{font-size:1.5rem;font-weight:400}
+select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;padding:0 34px 0 14px;border:0;border-radius:12px;background-color:var(--tint);background-position:right 12px center;font-size:1rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.whor{display:flex;margin-top:14px}.whor+.field{margin-top:18px!important}.recb #f_memobox.first{margin-top:0}
+#f_quick[hidden]+#f_feebox{border-top:0;padding-top:0}
+.htop{min-height:28px}.htop>span{display:inline-block;font-size:.9375rem;color:var(--dim)}.htop>span::first-letter{text-transform:uppercase}.htop .lnk{font-size:.9375rem;margin:-8px 0}
 @keyframes up{from{transform:translateY(24px);opacity:.5}to{transform:none;opacity:1}}
 .rec{margin:0 -24px;flex:1 1 auto;display:flex;flex-direction:column}
 .amt{margin-top:12px}.amt .between{font-size:.9375rem;color:var(--dim);min-height:44px}.amt .lnk{font-size:.9375rem}

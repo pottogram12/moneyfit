@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.4.3';
+const APP_VERSION = '2.4.4';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -25,7 +25,7 @@ function savedToast(msg) { Store.flush().then(() => toast(msg), () => {}); }
 const Sheets = [];
 function openSheet(title, html, onMount, opt = {}) {
   const el = document.createElement('div');
-  el.className = 'sheet' + (opt.full ? ' full' : '');
+  el.className = 'sheet' + (opt.full ? ' full' : '') + (opt.still ? ' still' : '');
   el.innerHTML = $t`<div class="back" data-close></div><div class="sp" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="sh"><h2 tabindex="-1">${esc(title)}</h2><button class="ib" data-close aria-label="닫기">${Icon.svg('close', 24, 2.2)}</button></div><div class="body">${html}</div></div>`;
   el._from = document.activeElement;
@@ -142,7 +142,7 @@ function tendOthers() {
 /* ---------- 공통 조각 ---------- */
 const ib = (act, icon, label, data = '') => `<button class="ib" data-act="${act}" ${data} aria-label="${esc(label)}">${Icon.svg(icon, 24, 2.3)}</button>`;
 const menuBtn = () => (multi() ? ib('books', 'books', $t('장부 바꾸기')) : '') + ib('page', 'menu', $t('전체 메뉴'), 'data-v="menu"');
-const subTop = (title, right = '') => `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${esc(title)}</h1></div>${right}</div></div>`;
+const subTop = (title, right = '', over = '') => `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${over ? `<small>${esc(over)}</small>` : ''}${esc(title)}</h1></div>${right}</div></div>`;
 function monthTop(suffix, right) {
   const r = periodRange('month', App.cursor), p = periodRange('month', shiftPeriod('month', App.cursor, -1)), n = periodRange('month', shiftPeriod('month', App.cursor, 1));
   return $t`<div class="bar1"><div>${ib('month', 'left', $t`${p.year} ${p.label} 보기`, 'data-v="-1"')}<h1><button data-act="pickMonth" aria-label="${r.year} ${r.label}${suffix}, 다른 달 고르기">${small(r.year)}${r.label}${suffix}</button></h1>${ib('month', 'right', $t`${n.year} ${n.label} 보기`, 'data-v="1"')}</div><div>${right}</div></div>`;
@@ -161,7 +161,7 @@ function txRow(t, where) {             // where: 찾기 결과처럼 어느 계�
   if (t.kind === 'expense') amt = '-' + won(t.krw);
   else if (t.kind === 'income') { amt = '+' + won(t.krw); cls = 'inc'; }
   else if (t.kind === 'refund') { icon = 'back'; title = memo || $t('환급'); sub = [$t`${+t.refMonth.slice(5)}월 ${esc(catName(c))}에서 빼기`, where && at]; amt = '+' + won(t.krw); cls = 'inc'; }
-  else if (t.kind === 'transfer') { icon = 'swap'; title = memo || $t('이체'); sub = [`${at} → ${esc(acctName(t.toAccountId))}`]; amt = won(t.krw); cls = 'soft'; }
+  else if (t.kind === 'transfer') { icon = 'swap'; title = memo || moveWord(t); sub = [memo && moveWord(t) !== $t('이체') && moveWord(t), `${at} → ${esc(acctName(t.toAccountId))}`]; amt = won(t.krw); cls = 'soft'; }
   else if (t.kind === 'move') { const p = t.peer || {}, o = esc(t.peer ? p.name || $t('다른 장부') : AWAY_NAME); icon = 'swap'; title = memo || (t.amount < 0 ? $t`${toward(o)} 보냄` : $t`${o}에서 받음`); sub = [t.amount < 0 ? `${at} → ${o} ${esc(p.acctName || '')}` : `${o} ${esc(p.acctName || '')} → ${at}`]; amt = signed(t.krw); cls = 'soft'; }
   else if (t.sid && ['buy', 'sell', 'hold', 'split'].includes(t.kind)) { icon = 'up'; title = esc(stockName(a, t.sid)); sub = [stockWhat(t, a), where && at]; amt = t.kind === 'split' ? '' : t.kind === 'sell' ? signed(t.krw) : won(t.krw); cls = t.kind !== 'sell' ? 'soft' : t.amount < 0 ? 'red' : 'inc'; }
   else if (t.kind === 'price') { icon = 'up'; title = $t('시세 갱신'); sub = [at, changed(t)]; amt = won((Store.balanceAfter(t.id) || 0) * (t.rate || 1)); cls = 'soft'; }
@@ -203,7 +203,7 @@ function ledger(list, acct, limit) {
     return `<section class="led"><h3><b>${m.slice(0, 4) === U.today().slice(0, 4) ? '' : $t`${m.slice(0, 4)}년 `}${$t`${+m.slice(5)}월`}</b><span class="num">${g.i ? `<span class="inc">+${F(g.i)}</span>` : ''}${g.o ? `<span>-${F(g.o)}</span>` : ''}</span></h3>${g.rows.map(([t, v]) => {
       const c = Store.category(t.categoryId), memo = t.memo ? esc(t.memo) : '', day = t.date === last ? '' : $t`${+t.date.slice(8)}일`; last = t.date;
       let name = memo || esc(catName(c)), sub = '', amt = (v < 0 ? '-' : '+') + F(Math.abs(v)), cls = v > 0 ? 'inc' : '';
-      if (t.kind === 'transfer') { const other = esc(acctName(v > 0 ? t.accountId : t.toAccountId)); name = memo || (v > 0 ? $t`${other}에서 받음` : $t`${toward(other)} 보냄`); sub = memo && memo !== other ? (v > 0 ? $t`${other}에서` : toward(other)) : ''; }
+      if (t.kind === 'transfer') { const other = esc(acctName(v > 0 ? t.accountId : t.toAccountId)), word = moveWord(t), own = word !== $t('이체'); name = memo || (own ? word : v > 0 ? $t`${other}에서 받음` : $t`${toward(other)} 보냄`); sub = [memo && own && word, (memo && memo !== other) || own ? (v > 0 ? $t`${other}에서` : toward(other)) : ''].filter(Boolean).join(', '); }
       else if (t.kind === 'refund') name = memo || $t('환급');
       else if (t.kind === 'move') { const o = esc(t.peer ? t.peer.name || $t('다른 장부') : AWAY_NAME); name = memo || (v > 0 ? $t`${o}에서 받음` : $t`${toward(o)} 보냄`); sub = memo ? (t.peer ? (v > 0 ? $t`${o} 장부에서` : $t`${o} 장부로`) : (v > 0 ? $t`${o}에서` : `${toward(o)}`)) : ''; }
       else if (t.sid && ['buy', 'sell', 'hold', 'split'].includes(t.kind)) { name = esc(stockName(acct, t.sid)); sub = stockWhat(t, acct); amt = t.kind === 'split' ? '' : t.kind === 'sell' ? (t.amount < 0 ? '-' : '+') + F(Math.abs(t.amount)) : F(t.amount); cls = t.kind !== 'sell' ? 'soft' : t.amount < 0 ? 'red' : 'inc'; }
@@ -335,7 +335,7 @@ function tabBudget() {
   const fixed = U.sum(Store.upcoming(r.from, r.to).filter(u => u.r.kind === 'expense').map(u => ruleKrw(u.r)));
   const left = total - f.expense, days = U.daysBetween(t, r.to) + 1, each = Math.floor((left - fixed) / days / 100) * 100, part = (U.daysBetween(r.from, t) + .5) / (U.daysBetween(r.from, r.to) + 1) * 100;
   const cats = S.categories.filter(c => c.type === 'expense').map(c => ({ c, used: f.byCat[c.id] || 0, max: S.budgets[c.id] || 0 }));
-  const set = cats.filter(x => x.max > 0), rest = cats.filter(x => !x.max && x.used > 0).sort((a, b) => b.used - a.used);
+  const set = cats.filter(x => x.max > 0), rest = cats.filter(x => !x.max && x.used > 0).sort((a, b) => b.used - a.used), idle = cats.filter(x => !x.max && !(x.used > 0));
   let head;
   if (!total) {
     const m = [1, 2, 3].map(i => periodRange('month', shiftPeriod('month', r.from, -i))).map(x => Store.flow(x.from, x.to).expense).filter(Boolean), avg = m.length ? Math.round(U.sum(m) / m.length / 1e4) * 1e4 : 0;
@@ -348,6 +348,7 @@ function tabBudget() {
   return $t`<div class="top wood">${monthTop($t(' 예산'), menuBtn())}</div><div class="blk">${head}</div>
     <div class="blk"><div class="between"><h2>카테고리별 예산</h2><button class="lnk" data-act="budget">${set.length || total ? $t('고치기') : $t('정하기')}</button></div>${set.length ? set.map(row).join('') : $t('<p class="dim" style="padding:4px 0 0">식비처럼 신경 쓰는 카테고리만 따로 정해도 돼요.</p>')}</div>
     ${rest.length ? $t`<div class="blk"><h2>예산을 정하지 않은 지출</h2>${rest.map(row).join('')}</div>` : ''}
+    ${idle.length ? $t`<div class="blk"><h2>아직 쓰지 않은 카테고리</h2><div class="chips">${idle.map(x => `<button class="chip" data-act="budget" data-id="${esc(x.c.id)}">${Icon.svg(Icon.cat(x.c), 20, 1.9)}${esc(catName(x.c))}</button>`).join('')}</div><p class="hint">누르면 예산을 정할 수 있어요.</p></div>` : ''}
     ${total ? '' : $t('<div class="blk"><button class="btn cta wood" data-act="budget">예산 정하기</button></div>')}`;
 }
 
@@ -473,7 +474,7 @@ const ACTIONS = {
   addAccount: () => accountForm(), acct: el => go('acct', { id: el.dataset.id }),
   books: () => booksSheet(), openBook: el => openBook(el.dataset.id), bookEdit: el => bookForm(el.dataset.id), bookNew: () => bookForm(),
   allMonth: el => { App.allCursor = U.addMonths(U.monthStart(App.allCursor), +el.dataset.v); render(); },
-  rates: () => ratesForm(), budget: () => budgetForm(), export: () => exportForm(),
+  rates: () => ratesForm(), budget: el => budgetForm(el && el.dataset.id), export: () => exportForm(),
   rule: el => ruleForm(el.dataset.id),
   valuate: () => { const v = assetRows().filter(r => !r.a.archived && canValue(r)); if (v.length === 1) updateValue(v[0].a.id); else pickValuation(v); },
   fixDebt: el => {
@@ -538,6 +539,7 @@ if ('serviceWorker' in navigator) {
 /* ---------- 시작 ---------- */
 function boot() {
   S = Store.get(); App.pages = []; App.tab = 'cal'; App.cursor = App.dcursor = App.sel = U.today();
+  if (settleCats(S)) Store.save(true);
   runDue(); render(); window.scrollTo(0, 0);
   if (!S.accounts.length && !S.txs.length && !multi()) go('start');
 }
