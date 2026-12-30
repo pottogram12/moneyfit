@@ -21,7 +21,7 @@ const dateLink = (id, value, text) => `<label class="lnk pickdate">${text}<input
 function bindDate(el, on) { el.addEventListener('click', () => { try { el.showPicker(); } catch (e) { /* 기본 동작에 맡긴다 */ } }); el.addEventListener('change', on); }
 
 /* ============================================================ 지출·수입·이체 기록 */
-function openTx(id) { const t = Store.tx(id); if (!t) return; if ((t.sid && t.kind !== 'income') || t.kind === 'price') openStockTx(t); else if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') moveForm(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
+function openTx(id) { const t = Store.tx(id); if (!t) return; if ((t.sid && t.kind !== 'income') || t.kind === 'price') openStockTx(t); else if (t.kind === 'sell') sellForm(t.accountId, t); else if (t.kind === 'move') (t.peer ? moveForm : awayForm)(t); else if (t.kind === 'valuation' || t.kind === 'adjust') valuationForm(t.accountId, t); else txForm({ id }); }
 const NO_TO = '<option value="">옮길 다른 계좌가 없어요</option>';
 function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
@@ -779,7 +779,7 @@ function buildExportRows(from, to) {
   const txRows = [['날짜', '요일', '구분', '카테고리', '계좌', '상대 계좌', '금액', '통화', '적용환율', '원화 금액', '메모']];
   Store.txsIn(from, to).slice().reverse().forEach(t => {
     const a = Store.account(t.accountId), b = Store.account(t.toAccountId), c = Store.category(t.categoryId);
-    txRows.push([t.date, U.weekday(t.date), KIND[t.kind] || t.kind, c ? c.name : '', a ? a.name : '', b ? b.name : t.peer ? `${t.peer.name} 장부 ${t.peer.acctName || ''}`.trim() : '', t.amount, t.currency || 'KRW', +(t.rate || 1), Math.round(t.krw || 0), (t.sid && a ? `${stockName(a, t.sid)}${t.qty ? ` ${+t.qty}주 × ${+t.price}` : t.ratio ? ` 1주 → ${+t.ratio}주` : ''}${t.memo && t.kind !== 'income' ? ' ' : ''}` : '') + (t.sid && t.kind === 'income' ? '' : t.memo || '') + (t.asset && Store.account(t.asset) ? ` (${acctName(t.asset)})` : '') + (t.kind === 'refund' ? `${t.memo ? ' ' : ''}(${t.refMonth} 지출에서 뺌)` : '')]);
+    txRows.push([t.date, U.weekday(t.date), KIND[t.kind] || t.kind, c ? c.name : '', a ? a.name : '', b ? b.name : t.peer ? `${t.peer.name} 장부 ${t.peer.acctName || ''}`.trim() : t.kind === 'move' ? AWAY_NAME : '', t.amount, t.currency || 'KRW', +(t.rate || 1), Math.round(t.krw || 0), (t.sid && a ? `${stockName(a, t.sid)}${t.qty ? ` ${+t.qty}주 × ${+t.price}` : t.ratio ? ` 1주 → ${+t.ratio}주` : ''}${t.memo && t.kind !== 'income' ? ' ' : ''}` : '') + (t.sid && t.kind === 'income' ? '' : t.memo || '') + (t.asset && Store.account(t.asset) ? ` (${acctName(t.asset)})` : '') + (t.kind === 'refund' ? `${t.memo ? ' ' : ''}(${t.refMonth} 지출에서 뺌)` : '')]);
   });
   const st = Store.balancesAt(to), accRows = [['계좌', '기관', '종류', '통화', '잔액(통화)', '적용환율', '원화 환산', '원금', '원금과의 차이(원)', '판 손익(통화)', '만기일', '연이율(%)', '합계 포함']];
   S.accounts.forEach(a => {

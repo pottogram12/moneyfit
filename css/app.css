@@ -183,3 +183,4 @@ html[data-fs="xl"] .tab{font-size:.8rem}
 .hi h1{font-size:min(1.75rem,7.6vw);line-height:1.45;font-weight:700;padding-top:14px}.hi>p{line-height:1.75;margin-top:16px;color:var(--dim)}
 @media (min-width:600px){#app{box-shadow:0 0 0 1px var(--line)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.part{font-size:1.125rem;font-weight:700;margin:0 0 4px}#p_list section+section>.part{margin-top:12px}#p_list .part+.dim{font-size:.9375rem;margin-bottom:6px}

@@ -26,7 +26,7 @@ CHECK = r"""()=>{if(S!==Store.get())return null;const t=document.body.innerText,
 # 지어낸 은행 문자와 표를 번갈아 준다
 PASTE = r"""()=>{let n=0;window.PASTE=()=>{const d=i=>U.addDays(U.today(),-i),R=(a)=>a[(n*7+a.length*3)%a.length];n++;
   if(n%3===0)return [0,1,2,3].map(i=>`[신한은행] ${d(i).slice(5).replace('-','/')} 1${i}:0${i} 출금 ${(i+1)*1500}원 별빛문방`).join('\n\n')+`\n\n${d(0).replace(/-/g,'.')} 09:00:00\n홍길동\n입금 20,000원`;
-  return ['거래일시\t구분\t거래금액\t내용'].concat(Array.from({length:12},(_,i)=>`${d(i%5).replace(/-/g,'.')} 1${i%10}:00:00\t${i%4?'출금':'입금'}\t${(i%6+1)*2500}\t${['구름마트','스타벅스별빛점','홍길동','신한카드대금','<b>가게</b>','이자'][(i+n)%6]}`)).join('\n')}}"""
+  return ['거래일시\t구분\t거래금액\t내용'].concat(Array.from({length:n%2?12:34},(_,i)=>`${d(i%5).replace(/-/g,'.')} 1${i%10}:00:00\t${i%4?'출금':'입금'}\t${i%9===8?3:(i%6+1)*2500}\t${['구름마트','스타벅스별빛점','홍길동','신한카드대금','<b>가게</b>','이자','카카오페이','하나오픈홍길동','당첨금'][(i+n)%9]}`)).join('\n')}}"""
 with sync_playwright() as p:
     exe = '/usr/bin/google-chrome'; b = p.chromium.launch(executable_path=exe if os.path.exists(exe) else None)
     for seed in range(N):

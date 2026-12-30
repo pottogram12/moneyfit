@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.4.1';
+const APP_VERSION = '2.4.2';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -150,7 +150,7 @@ function txRow(t, where) {             // where: 찾기 결과처럼 어느 계�
   else if (t.kind === 'income') { amt = '+' + won(t.krw); cls = 'inc'; }
   else if (t.kind === 'refund') { icon = 'back'; title = memo || '환급'; sub = [`${+t.refMonth.slice(5)}월 ${esc(catName(c))}에서 빼기`, where && at]; amt = '+' + won(t.krw); cls = 'inc'; }
   else if (t.kind === 'transfer') { icon = 'swap'; title = memo || '이체'; sub = [`${at} → ${esc(acctName(t.toAccountId))}`]; amt = won(t.krw); cls = 'soft'; }
-  else if (t.kind === 'move') { const p = t.peer || {}, o = esc(p.name || '다른 장부'); icon = 'swap'; title = memo || (t.amount < 0 ? `${toward(o)} 보냄` : `${o}에서 받음`); sub = [t.amount < 0 ? `${at} → ${o} ${esc(p.acctName || '')}` : `${o} ${esc(p.acctName || '')} → ${at}`]; amt = signed(t.krw); cls = 'soft'; }
+  else if (t.kind === 'move') { const p = t.peer || {}, o = esc(t.peer ? p.name || '다른 장부' : AWAY_NAME); icon = 'swap'; title = memo || (t.amount < 0 ? `${toward(o)} 보냄` : `${o}에서 받음`); sub = [t.amount < 0 ? `${at} → ${o} ${esc(p.acctName || '')}` : `${o} ${esc(p.acctName || '')} → ${at}`]; amt = signed(t.krw); cls = 'soft'; }
   else if (t.sid && ['buy', 'sell', 'hold', 'split'].includes(t.kind)) { icon = 'up'; title = esc(stockName(a, t.sid)); sub = [stockWhat(t, a), where && at]; amt = t.kind === 'split' ? '' : t.kind === 'sell' ? signed(t.krw) : won(t.krw); cls = t.kind !== 'sell' ? 'soft' : t.amount < 0 ? 'red' : 'inc'; }
   else if (t.kind === 'price') { icon = 'up'; title = '시세 갱신'; sub = [at, changed(t)]; amt = won((Store.balanceAfter(t.id) || 0) * (t.rate || 1)); cls = 'soft'; }
   else if (t.kind === 'sell') { icon = 'up'; title = memo || (a ? kindOf(a).sell : '') || '매도'; sub = [`매도 ${t.amount < 0 ? '손실' : '이익'}`, at]; amt = signed(t.krw); cls = t.amount < 0 ? 'red' : 'inc'; }
@@ -193,7 +193,7 @@ function ledger(list, acct, limit) {
       let name = memo || esc(catName(c)), sub = '', amt = (v < 0 ? '-' : '+') + F(Math.abs(v)), cls = v > 0 ? 'inc' : '';
       if (t.kind === 'transfer') { const other = esc(acctName(v > 0 ? t.accountId : t.toAccountId)); name = memo || (v > 0 ? `${other}에서 받음` : `${toward(other)} 보냄`); sub = memo && memo !== other ? (v > 0 ? `${other}에서` : toward(other)) : ''; }
       else if (t.kind === 'refund') name = memo || '환급';
-      else if (t.kind === 'move') { const o = esc((t.peer || {}).name || '다른 장부'); name = memo || (v > 0 ? `${o}에서 받음` : `${toward(o)} 보냄`); sub = memo ? (v > 0 ? `${o} 장부에서` : `${o} 장부로`) : ''; }
+      else if (t.kind === 'move') { const o = esc(t.peer ? t.peer.name || '다른 장부' : AWAY_NAME); name = memo || (v > 0 ? `${o}에서 받음` : `${toward(o)} 보냄`); sub = memo ? (t.peer ? (v > 0 ? `${o} 장부에서` : `${o} 장부로`) : (v > 0 ? `${o}에서` : `${toward(o)}`)) : ''; }
       else if (t.sid && ['buy', 'sell', 'hold', 'split'].includes(t.kind)) { name = esc(stockName(acct, t.sid)); sub = stockWhat(t, acct); amt = t.kind === 'split' ? '' : t.kind === 'sell' ? (t.amount < 0 ? '-' : '+') + F(Math.abs(t.amount)) : F(t.amount); cls = t.kind !== 'sell' ? 'soft' : t.amount < 0 ? 'red' : 'inc'; }
       else if (t.kind === 'price') { name = '시세 갱신'; sub = changed(t); amt = F(Store.balanceAfter(t.id) || 0); cls = 'soft'; }
       else if (t.kind === 'sell') { name = memo || kindOf(acct).sell || '매도'; sub = `매도 ${t.amount < 0 ? '손실' : '이익'}`; amt = (t.amount < 0 ? '-' : '+') + F(Math.abs(t.amount)); cls = t.amount < 0 ? 'red' : 'inc'; }
@@ -357,8 +357,8 @@ function tabStats() {
     return { label: u === 'day' ? `${+x.from.slice(8)}일` : u === 'week' ? `${U.fmtDateShort(x.from)} 주` : x.label, short: u === 'day' ? `${+x.from.slice(8)}일` : u === 'week' ? U.fmtDateShort(x.from) : u === 'year' ? x.from.slice(0, 4) : x.label, value: App.metric === 'total' ? Store.totalKRWAt(end).total : App.metric === 'income' ? g.income : g.expense };
   });
   const cash = S.txs.filter(t => t.kind === 'refund' && t.date >= p.from && t.date <= to && (Store.account(t.accountId) || {}).include !== false), g = Store.flow(p.from, to, { refund: false });
-  const move = g.net + U.sum(cash.map(t => t.krw)), gained = (x => x.win - x.lose)(Store.sales(p.from, to)), rest = a1 - a0 - move - why.valuation - why.fx - why.adjust - why.opening - why.move;
-  const lines = [['모은 돈', move], ['투자수익', gained], [gained ? '아직 안 판 자산의 가격 변동' : '자산 가격 변동', why.valuation - gained], ['환율 변동', why.fx], ['잔액 맞추기', why.adjust], ['새로 등록한 계좌', why.opening], ['다른 장부와 오간 돈', why.move], ['합계에서 뺀 계좌와 오간 돈', rest]].filter((x, i) => !i || Math.abs(x[1]) >= 1);
+  const move = g.net + U.sum(cash.map(t => t.krw)), gained = (x => x.win - x.lose)(Store.sales(p.from, to)), rest = a1 - a0 - move - why.valuation - why.fx - why.adjust - why.opening - why.move, away = U.sum(S.txs.filter(t => t.kind === 'move' && !t.peer && t.date >= p.from && t.date <= to && (Store.account(t.accountId) || {}).include !== false).map(t => t.krw));
+  const lines = [['모은 돈', move], ['투자수익', gained], [gained ? '아직 안 판 자산의 가격 변동' : '자산 가격 변동', why.valuation - gained], ['환율 변동', why.fx], ['잔액 맞추기', why.adjust], ['새로 등록한 계좌', why.opening], ['다른 장부와 오간 돈', why.move - away], [`${AWAY_NAME}와 오간 돈`, away], ['합계에서 뺀 계좌와 오간 돈', rest]].filter((x, i) => !i || Math.abs(x[1]) >= 1);
   const old = !S.settings.refundAsked && S.txs.some(t => t.kind === 'income' && t.categoryId === 'i_refund');
   const goTo = x => (x.c ? `data-act="catList" data-id="${esc(x.c.id)}" data-from="${p.from}" data-to="${to}"` : 'disabled'), pct = (x, all) => Math.round(x.value / all * 100) + '%';
   const rowsOf = (xs, all, dots) => xs.map(x => `<button class="li cat" ${goTo(x)}>${dots ? `<i style="background:${x.color}"></i>` : ''}<span class="t">${esc(x.label)}</span><span class="p num">${pct(x, all)}</span><span class="a num">${won(x.value)}</span></button>`).join('');

@@ -1,5 +1,5 @@
 /* ===== 은행 파일 읽기 — 외부 라이브러리 없음 =====
-   거래내역 파일(.xlsx, 비밀번호가 걸린 .xlsx, .csv, 표로 된 .xls)을 줄과 칸으로 바꾼다. 휴대폰 안에서만 읽고 파일을 저장하지 않는다 */
+   거래내역 파일(.xlsx, 비밀번호가 걸린 .xlsx, 옛 엑셀 .xls, .csv, 표로 된 .xls)을 줄과 칸으로 바꾼다. 휴대폰 안에서만 읽고 파일을 저장하지 않는다 */
 const FileIn = (() => {
   const LIMIT = 20e6, err = code => Object.assign(new Error(code), { code }), dec = new TextDecoder();
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -88,7 +88,7 @@ const FileIn = (() => {
   }
   async function ecb(key, data) { const o = await cbc(key, new Uint8Array(16), data); for (let i = 16; i < o.length; i++) o[i] ^= data[i - 16]; return o; }
   async function unlock(u8, password) {
-    const b = box(u8), info = b.get('EncryptionInfo'), pack = b.get('EncryptedPackage'); if (!info || !pack) throw err(b.has('Workbook') || b.has('Book') ? 'xls' : 'bad');
+    const b = box(u8), info = b.get('EncryptionInfo'), pack = b.get('EncryptedPackage'); if (!info || !pack) { const old = b.get('Workbook') || b.get('Book'); if (!old) throw err('bad'); return { sheets: biff(old) }; }
     if (!password) throw err('password'); if (!crypto.subtle) throw err('old');
     const v = new DataView(info.buffer, info.byteOffset, info.byteLength), major = v.getUint16(0, true), minor = v.getUint16(2, true), pw = wide(password), size = new DataView(pack.buffer, pack.byteOffset).getUint32(0, true), data = pack.subarray(8), whole = data.subarray(0, data.length - data.length % 16);
     if (major === 4 && minor === 4) {
@@ -110,14 +110,54 @@ const FileIn = (() => {
     throw err('lock');
   }
 
+  /* ---------- 옛 엑셀(.xls) ----------
+     값이 든 칸만 읽는다. 기록은 [종류 2바이트][길이 2바이트][내용]이 이어진 것이고, 글자는 앞쪽의 글자 표(SST)에 모여 있다 */
+  function biff(u8) {
+    const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), u16 = p => v.getUint16(p, true), u32 = p => v.getUint32(p, true), wide16 = new TextDecoder('utf-16le'), kor = new TextDecoder('euc-kr');
+    const old = u16(4) < 0x600, low = (p, n) => { if (old) return kor.decode(u8.subarray(p, p + n)); let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(u8[p + i]); return s; };
+    const words = [], list = [], num = x => String(+x.toPrecision(15)), rk = n => { let x; if (n & 2) x = n >> 2; else { const b = new DataView(new ArrayBuffer(8)); b.setInt32(4, n & -4, true); x = b.getFloat64(0, true); } return num(n & 1 ? x / 100 : x); };
+    const str = (p, n) => (old ? low(p, n) : u8[p] & 1 ? wide16.decode(u8.subarray(p + 1, p + 1 + n * 2)) : low(p + 1, n));
+    // 글자 표는 한 기록이 8,224바이트를 넘으면 이어지는 기록(0x3C)으로 나뉜다. 글자 중간에서 나뉘면 새 조각의 첫 바이트가 글자 폭을 다시 알려 준다
+    function sst(parts) {
+      let k = 0, p = parts[0][0] + 8, end = parts[0][1]; const total = u32(parts[0][0] + 4), room = () => { while (p >= end && k + 1 < parts.length) { k++; [p, end] = parts[k]; } };
+      const skip = n => { while (n > 0) { room(); const m = Math.min(n, end - p); if (m <= 0) return; p += m; n -= m; } };
+      for (let i = 0; i < total; i++) {
+        room(); if (p + 3 > end) break; let n = u16(p), f = u8[p + 2], s = ''; p += 3; let runs = 0, ext = 0; if (f & 8) { runs = u16(p); p += 2; } if (f & 4) { ext = u32(p); p += 4; }
+        while (n > 0) { if (p >= end) { if (k + 1 >= parts.length) break; k++; [p, end] = parts[k]; f = f & ~1 | u8[p] & 1; p++; } const w = f & 1 ? 2 : 1, m = Math.min(n, Math.floor((end - p) / w)); if (m <= 0) break; s += w === 2 ? wide16.decode(u8.subarray(p, p + m * 2)) : low(p, m); p += m * w; n -= m; }
+        words.push(s); skip(runs * 4 + ext);
+      }
+    }
+    let p = 0; const books = [];
+    while (p + 4 <= u8.length) {
+      const t = u16(p), n = u16(p + 2), d = p + 4; p = d + n; if (t === 0x2F) throw err('lock');
+      if (t === 0x85) books.push({ at: u32(d), kind: u8[d + 5], name: old ? low(d + 7, u8[d + 6]) : str(d + 7, u8[d + 6]) });
+      else if (t === 0xFC) { const parts = [[d, d + n]]; while (p + 4 <= u8.length && u16(p) === 0x3C) { parts.push([p + 4, p + 4 + u16(p + 2)]); p += 4 + u16(p + 2); } sst(parts); }
+      else if (t === 0x0A) break;
+    }
+    books.filter(b => b.kind === 0 && b.at < u8.length).forEach(b => {
+      const rows = [], put = (r, c, x) => { if (c > 200 || r > 65535) return; (rows[r] = rows[r] || [])[c] = String(x).trim(); }; let q = b.at, depth = 0, wait = null;
+      while (q + 4 <= u8.length) {
+        const t = u16(q), n = u16(q + 2), d = q + 4; q = d + n;
+        if (t === 0x809) depth++; else if (t === 0x0A) { if (--depth <= 0) break; } else if (depth !== 1) continue;
+        else if (t === 0xFD) put(u16(d), u16(d + 2), words[u32(d + 6)] || ''); else if (t === 0x204 || t === 0xD6) put(u16(d), u16(d + 2), str(d + 8, u16(d + 6)));
+        else if (t === 0x203) put(u16(d), u16(d + 2), num(v.getFloat64(d + 6, true))); else if (t === 0x27E) put(u16(d), u16(d + 2), rk(v.getInt32(d + 6, true)));
+        else if (t === 0xBD) for (let i = 0; i * 6 + 10 <= n; i++) put(u16(d), u16(d + 2) + i, rk(v.getInt32(d + 6 + i * 6, true)));
+        else if (t === 0x06) { if (u16(d + 12) === 0xFFFF) wait = u8[d + 6] === 0 ? [u16(d), u16(d + 2)] : null; else put(u16(d), u16(d + 2), num(v.getFloat64(d + 6, true))); }
+        else if (t === 0x207 && wait) { put(wait[0], wait[1], str(d + 2, u16(d))); wait = null; }
+      }
+      list.push({ name: b.name, rows: Array.from(rows, r => Array.from(r || [], x => (x == null ? '' : x))) });
+    });
+    return list;
+  }
+
   /* ---------- 파일 종류 알아보기 ---------- */
   function words(u8) { if (u8[0] === 0xff && u8[1] === 0xfe) return new TextDecoder('utf-16le').decode(u8); try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { return new TextDecoder('euc-kr').decode(u8); } }
-  function html(s) { const d = new DOMParser().parseFromString(s, 'text/html'); return Array.from(d.querySelectorAll('table')).filter(t => !t.querySelector('table')).map(t => ({ name: '', rows: Array.from(t.rows).map(r => Array.from(r.cells).flatMap(c => [c.textContent.replace(/\s+/g, ' ').trim(), ...Array(Math.min(50, Math.max(1, c.colSpan)) - 1).fill('')])) })); }
+  function html(s) { const d = new DOMParser().parseFromString(s, 'text/html'); return Array.from(d.querySelectorAll('table')).filter(t => !t.querySelector('table')).map(t => { const g = []; Array.from(t.rows).forEach((r, y) => { const row = g[y] = g[y] || []; let x = 0; Array.from(r.cells).forEach(c => { while (row[x] !== undefined) x++; const s = c.textContent.replace(/\s+/g, ' ').trim(), w = Math.min(50, Math.max(1, c.colSpan)), h = Math.min(20, Math.max(1, c.rowSpan)); for (let i = 0; i < h; i++) { const to = g[y + i] = g[y + i] || []; for (let k = 0; k < w; k++) to[x + k] = i || !k ? (k ? '' : s) : ''; } x += w; }); }); return { name: '', rows: g.slice(0, t.rows.length).map(r => Array.from(r, x => (x === undefined ? '' : x))) }; }); }      // 합친 칸은 아래 줄에도 같은 값이 있는 것으로 본다
   // 표들을 돌려준다: [{ name, rows }]. 비밀번호가 필요하면 'password', 틀리면 'wrong' 오류를 낸다
   async function read(file, password) {
     if (file.size > LIMIT) throw err('big');
     let u8 = new Uint8Array(await file.arrayBuffer()); if (!u8.length) throw err('bad');
-    if (u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0) u8 = await unlock(u8, password);
+    if (u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0) { const x = await unlock(u8, password); if (x.sheets) return x.sheets; u8 = x; }
     if (u8[0] === 0x50 && u8[1] === 0x4b) return sheets(u8);
     if (u8[0] === 0x25 && u8[1] === 0x50 && u8[2] === 0x44) throw err('pdf');
     const s = words(u8); if (/<table[\s>]/i.test(s)) return html(s.replace(/^[^<]*/, ''));
