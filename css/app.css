@@ -163,7 +163,7 @@ details.more{margin-top:18px}summary{cursor:pointer;min-height:52px;display:flex
 
 /* 기록 단추: 다섯 메뉴 어디서나 같은 자리. 왼쪽의 이름과 오른쪽의 금액을 가리지 않게 가운데에 둔다 */
 #fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + var(--safe-b));z-index:19;min-height:52px;padding:0 22px 0 17px;border-radius:26px;background-color:var(--m1);background-position:0 -190px;box-shadow:0 0 0 3px #fff,0 5px 16px rgba(74,50,24,.28);gap:6px;white-space:nowrap}
-#fab[hidden]{display:none}#app.fab #view{padding-bottom:calc(150px + var(--safe-b))}
+#fab[hidden]{display:none}#app.fab #view>.blk:last-child{padding-bottom:96px}
 
 /* 아래 메뉴 */
 #tabbar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:calc(74px + var(--safe-b));padding:5px 6px var(--safe-b);background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:20}

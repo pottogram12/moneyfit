@@ -52,9 +52,9 @@ check('아주 긴 글', (() => { const t = Date.now(); Quick.read('승인 '.repe
 
 /* ---------- 이름으로 카테고리 ---------- */
 Object.entries({
-  c_cafe: '스타벅스강남점 메가커피 동네빵집 배스킨라빈스 투썸플레이스', c_shop: '스마트스토어 하이마트잠실 쿠팡(쿠페이) 무신사 현대백화점 유니클로', c_food: '이마트판교 CU역삼점 GS25 세븐일레븐롯데월드점 쿠팡이츠 김밥천국 점심 맥도날드 호프집 이마트24 농협하나로마트 우아한형제들 피자 장보기 회식',
-  c_pet: '우리사랑동물병원 강아지사료', c_trans: 'KTX 카카오T택시 S-OIL 에쓰오일 주차장 모바일티머니 지하철 하이패스 GS칼텍스', c_home: 'KT통신 아파트관리비 전기요금 SKT 월세', c_edu: '스터디카페 교보문고 영어학원', c_fun: 'PC방 롯데월드 넷플릭스 NETFLIX.COM CGV 키즈카페',
-  c_insu: '삼성화재 한화생명 자동차세', c_life: '올리브영 다이소 미용실', c_health: '치과 약국 서울내과 헬스장', c_gift: '축의금 생일선물 화환', c_travel: '여행숙소 대한항공 에어비앤비', c_fee: '카드연회비 이체수수료',
+  c_cafe: '스타벅스강남점 메가커피 동네빵집 학원간식 배스킨라빈스 투썸플레이스', c_shop: '스마트스토어 하이마트잠실 쿠팡(쿠페이) 무신사 현대백화점 유니클로', c_food: '이마트판교 CU역삼점 GS25 세븐일레븐롯데월드점 쿠팡이츠 김밥천국 점심 외식 술 외출밥 맥도날드 호프집 이마트24 농협하나로마트 우아한형제들 피자 장보기 회식',
+  c_pet: '우리사랑동물병원 강아지사료', c_trans: 'KTX 카카오T택시 S-OIL 에쓰오일 주차장 모바일티머니 지하철 하이패스 GS칼텍스', c_home: 'KT통신 휴대폰 아파트관리비 전기요금 SKT 월세', c_edu: '스터디카페 교보문고 영어학원', c_fun: 'PC방 롯데월드 넷플릭스 NETFLIX.COM CGV 키즈카페',
+  c_insu: '삼성화재 한화생명 자동차세', c_life: '올리브영 다이소 미용실 기저귀 생필품', c_health: '치과 약국 서울내과 헬스장', c_gift: '축의금 부조금 조카용돈 생일선물 화환', c_travel: '여행숙소 대한항공 에어비앤비', c_fee: '카드연회비 이체수수료',
 }).forEach(([id, s]) => s.split(' ').forEach(n => check('카테고리 ' + n, (Quick.guess(n, 'expense', C, new Map()) || {}).id, id)));
 ['FOCUS', '구름상점', 'ㅁㄴㅇ', '', '김영희'].forEach(n => check('모르는 이름은 고르지 않음: ' + n, Quick.guess(n, 'expense', C, new Map()), null));
 check('급여', Quick.guess('구름상사급여', 'income', C, new Map()).id, 'i_salary');
