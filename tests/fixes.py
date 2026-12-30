@@ -18,8 +18,8 @@ with sync_playwright() as pw:
     # 1 알림
     c,p=ctx('2027-02-05'); setup(p,AC+";S.settings.backupSnooze='2099-01-01';for(let i=0;i<9;i++)Store.addTx({date:'2027-02-05',accountId:a.id,amount:5000+i,categoryId:'c_food'})")
     for full in (0,1):
-        p.evaluate("()=>window.scrollTo(0,0)"); p.click('#view [data-act="add"]'); p.wait_for_timeout(200); p.fill('#f_amt','5000'); p.click('.sheet [data-x="save"]'); p.wait_for_function("()=>!document.querySelector('#toast').hidden&&!document.querySelector('.sheet')"); p.evaluate("()=>window.scrollTo(0,99999)")
-        r=p.evaluate("()=>{const e=document.querySelector('#view [data-act=add]'),b=e.getBoundingClientRect(),t=document.querySelector('#toast').getBoundingClientRect();return [document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===e,t.bottom<b.top||t.top>b.bottom,t.left>=0&&t.right<=innerWidth,t.top>=0]}"); check('1 저장 알림이 떠 있어도 기록 단추가 눌림',all(r),r)
+        p.evaluate("()=>window.scrollTo(0,0)"); p.click('#fab'); p.wait_for_timeout(200); p.fill('#f_amt','5000'); p.click('.sheet [data-x="save"]'); p.wait_for_function("()=>!document.querySelector('#toast').hidden&&!document.querySelector('.sheet')"); p.evaluate("()=>window.scrollTo(0,99999)")
+        r=p.evaluate("()=>{const e=document.querySelector('#fab'),b=e.getBoundingClientRect(),t=document.querySelector('#toast').getBoundingClientRect();return [document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===e,t.bottom<b.top||t.top>b.bottom,t.left>=0&&t.right<=innerWidth,t.top>=0]}"); check('1 저장 알림이 떠 있어도 기록 단추가 눌림',all(r),r)
     p.evaluate("()=>{home('cal');toast('이 계좌의 기록이 모두 지워지고 되돌릴 수 없으니 백업부터 해 주세요. 두 줄이 되는 긴 알림이에요')}"); r=p.evaluate("()=>{const t=document.querySelector('#toast').getBoundingClientRect(),o=[];document.querySelectorAll('.top button').forEach(e=>{const b=e.getBoundingClientRect(),x=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);if(!e.contains(x))o.push(e.outerHTML.slice(0,60))});return [o,t.left>=0&&t.right<=innerWidth]}"); check('1 긴 알림도 위쪽 단추를 막지 않음',r==[[],True],r)
     # 4 금액 칸 커서
     p.evaluate("()=>{home('cal');txForm()}"); p.wait_for_timeout(200); f=[]

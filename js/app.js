@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.4.0';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -208,6 +208,8 @@ function ledger(list, acct, limit) {
 /* ============================================================ 그리기 */
 const TABS = { cal: tabCal, list: tabList, budget: tabBudget, stats: tabStats, assets: tabAssets };
 const PAGES = {};                 // forms.js가 나머지를 채운다
+// 기록 단추가 여는 종류: 달력은 지출·수입 보기를, 내역은 고른 필터를 따른다
+const addKind = () => (App.tab === 'cal' ? App.calKind : App.tab === 'list' && ['income', 'transfer'].includes(App.filter) ? App.filter : 'expense');
 function render() {
   S = Store.get();
   document.documentElement.dataset.fs = S.settings.fs; paintWood(S.settings.wood);
@@ -215,6 +217,7 @@ function render() {
   $('#app').classList.toggle('sub', !!p);
   $('#view').innerHTML = p ? PAGES[p.name](p) : TABS[App.tab]();
   U.$$('#tabbar .tab').forEach(b => { const on = b.dataset.tab === App.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const what = { income: '수입 ', transfer: '이체 ' }[addKind()] || '', day = App.tab === 'cal' && App.sel !== U.today() ? `${+App.sel.slice(8)}일 ` : ''; $('#fab').hidden = !!p || !S.accounts.length; $('#app').classList.toggle('fab', !$('#fab').hidden); $('#fab').innerHTML = `${Icon.svg('plus', 22, 2.4)}${day}${what}기록`;
 }
 
 /* ---------- 달력 ---------- */
@@ -251,7 +254,7 @@ function tabCal() {
       ${list.map(t => txRow(t)).join('')}${ddue.map(u => ruleRow({ r: u.r })).join('')}${ends.map(([a, w, why, n]) => `<button class="tx" data-act="acct" data-id="${esc(a.id)}">${Icon.chip(Icon.ACCT[a.type] || 'box')}<span class="t"><span class="ellip" style="display:block">${esc(a.name)} ${w}</span>${why ? `<small class="ellip">${why}</small>` : ''}</span><span class="a num soft">${n}</span></button>`).join('')}
       ${list.length || ddue.length || ends.length ? '' : `<p class="dim" style="padding:4px 0 8px">${!S.accounts.length ? '돈이 들어 있는 통장부터 등록해 주세요.' : sel > today ? '예정된 기록이 없어요.' : '기록이 없어요.'}</p>`}
       ${notice()}
-      <div class="push">${!S.accounts.length ? `<button class="btn cta wood" data-act="addAccount">통장 등록</button>` : `<button class="btn cta wood" data-act="add">${+sel.slice(8)}일 ${word} 기록</button>`}</div>
+      ${!S.accounts.length ? '<div class="push"><button class="btn cta wood" data-act="addAccount">통장 등록</button></div>' : ''}
     </div>`;
 }
 // 아이폰 사파리는 오래 안 쓴 사이트의 기록을 지울 수 있다. 홈 화면에 추가한 앱은 그렇지 않다
@@ -443,7 +446,8 @@ const ACTIONS = {
   pickMonth: () => monthPicker(),
   day: el => { App.sel = el.dataset.d; render(); const b = $(`.day[data-d="${App.sel}"]`); if (b) b.focus({ preventScroll: true }); },
   findMore: () => { const n = U.$$('#found .tx').length; App.findMax += FIND_STEP; $('#found').innerHTML = foundHTML(); const b = U.$$('#found .tx')[n]; if (b) b.focus({ preventScroll: true }); },
-  add: () => txForm({ date: App.sel, kind: App.calKind }), calKind: el => { App.calKind = el.dataset.v; render(); }, tx: el => openTx(el.dataset.id),
+  // 달력에서는 고른 날짜와 지출·수입을 따르고, 다른 메뉴에서는 오늘 날짜로 연다
+  add: () => txForm({ kind: addKind(), ...(App.tab === 'cal' ? { date: App.sel } : {}) }), calKind: el => { App.calKind = el.dataset.v; render(); }, tx: el => openTx(el.dataset.id),
   filter: el => { App.filter = el.dataset.v; render(); },
   unit: el => { App.unit = el.dataset.v; App.pts.stats = null; render(); },
   move: el => { App.dcursor = shiftPeriod(App.unit, App.dcursor, +el.dataset.v); App.pts.stats = null; render(); },

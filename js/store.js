@@ -763,17 +763,6 @@ const Store = (() => {
     return out.sort((x, y) => x.d < y.d ? -1 : 1);
   }
 
-  /* ===== 자주 쓰는 기록 =====  최근 90일에 같은 내용을 3번 이상 적었으면 한 번에 불러올 수 있게 한다 */
-  function frequent(kind, max = 4) {
-    const since = U.addDays(U.today(), -90), m = new Map();
-    db.txs.forEach(t => {
-      if (t.kind !== kind || t.rid || t.date < since) return;
-      const k = [t.categoryId, t.accountId, t.amount, t.memo].join('|'), e = m.get(k) || { t, n: 0 };
-      e.n++; if (t.date > e.t.date) e.t = t; m.set(k, e);
-    });
-    return [...m.values()].filter(e => e.n >= 3).sort((a, b) => b.n - a.n).slice(0, max).map(e => e.t);
-  }
-
   /* ===== 백업 ===== */
   function exportJSON() { return JSON.stringify(db, null, 1); }
   // 모든 장부를 한 파일에 담는다. 첫 장부는 예전과 같은 자리에 두어서 2.0에서도 그 장부는 읽을 수 있다
@@ -839,7 +828,7 @@ const Store = (() => {
     rate, rateAt, setRate, ratesUpdatedAt, usedCurrencies,
     addAccount, account, updateAccount, removeAccount, startOf,
     addTx, updateTx, removeTx, tx, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
-    dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming, frequent,
+    dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming,
     addStock, shortOf, assetFlow, balanceAfter, worth,
     balances, balancesAt, balanceBefore, planned, totalKRWAt, txsIn, flow, breakdown, valuationGain, sales, fxGain,
     exportJSON, exportAll, parseBackup, importBackup, importJSON, takeSnapshot, restoreSnapshot, snapshotInfo, reset, clearBook, blank,
