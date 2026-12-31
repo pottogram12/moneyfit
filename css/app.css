@@ -40,7 +40,10 @@ svg{flex:none;display:block}img{display:block}
 .cover{background:var(--top) var(--cover) var(--cpos,50% 50%)/var(--csize)}
 #app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
 #view{flex:1 1 auto;display:flex;flex-direction:column;padding-bottom:calc(74px + var(--safe-b))}
-#app.sub #view{padding-bottom:0}#app.sub #tabbar{display:none}
+#app.sub #view{padding-bottom:0}#app.hasback #view{padding-bottom:calc(60px + var(--safe-b))}#app.hasback .panel{padding-bottom:24px}
+#backbar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:calc(60px + var(--safe-b));padding:0 24px var(--safe-b) 18px;background:#fff;border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;font-weight:700;color:var(--ink);z-index:20}#backbar[hidden]{display:none}@media (pointer:coarse){#app:has(#find:focus) #backbar{display:none}}
+.bk0{flex:0 0 auto!important;display:inline-flex;align-items:center;gap:2px;min-height:48px;padding:0 10px 0 0;margin-left:-6px;font-weight:700;color:var(--ink);white-space:nowrap}
+#app.sub #tabbar{display:none}
 
 /* 윗부분: 나무 책상 위에 흰 종이가 놓인 모양 */
 .top{padding:var(--safe-t) 0 22px;color:var(--on)}.top .ib{color:inherit}.top :focus-visible{outline-color:currentColor}.top input{color:var(--ink)}.top .lnk{color:inherit;text-decoration-color:currentColor}
@@ -48,7 +51,7 @@ svg{flex:none;display:block}img{display:block}
 .bar1{min-height:64px;padding:6px 14px 6px 10px;display:flex;align-items:center;justify-content:space-between}
 .bar1 h1{white-space:nowrap;font-size:min(1.375rem,6vw);line-height:1.2;font-weight:700;text-align:center}
 .bar1 h1 small{display:block;font-size:.875rem;line-height:1.25;font-weight:400}
-.bar1 h1.plain{text-align:left}.bar1 .solo{margin-left:14px}
+.bar1 h1.plain{text-align:left}.bar1 .solo,.bar1>div>h1:first-child{margin-left:14px}
 .bar1>div{display:flex;align-items:center;min-width:0}.bar1>div.grow{flex:1 1 auto}.bar1>div:last-child:not(:first-child){flex:none}.bar1 h1{min-width:0}.bar1 h1 small{overflow:hidden;text-overflow:ellipsis}.bar1 h1 button{display:block;max-width:100%;text-align:center;padding:2px 6px;border-radius:10px}
 .ib{width:46px;height:52px;display:flex;align-items:center;justify-content:center;color:var(--ink);flex:none;border-radius:12px}
 .pickdate{position:relative;overflow:hidden;margin-right:10px}.pickdate input{position:absolute;inset:0;width:100%;height:100%;min-height:0!important;opacity:0;padding:0!important;border:0!important}.pickdate input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
@@ -171,7 +174,7 @@ select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;p
 @media (max-height:560px){.rec .blk{padding-top:14px}.rec .amt{margin-top:2px}.rec .amt input{min-height:46px}.rec .quick,.rec .freq{margin-top:9px}.rec>.foot{padding:12px 24px calc(12px + var(--safe-b))}}
 .freq{display:flex;gap:8px;overflow-x:auto;margin:12px -24px 0;padding:0 24px;scrollbar-width:none}.freq::-webkit-scrollbar{display:none}.freq .chip{flex:none;max-width:240px}.freq .chip b{font-weight:400;color:var(--dim)}
 .cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cats button{min-height:86px;border:2px solid transparent;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:1rem;text-align:center;line-height:1.2;padding:8px 2px}.cats button.on{border-color:var(--ink);font-weight:700}
-#f_catbox{margin-top:22px}.btn.more{flex:.8 1 0;font-size:1rem;line-height:1.3;word-break:keep-all}
+#f_catbox{margin-top:22px}.btn.more{flex:0 0 auto;padding:0 16px!important;font-size:1rem;line-height:1.3;word-break:keep-all}
 .foot{position:sticky;bottom:0;background:linear-gradient(to top,#fff 82%,transparent);margin:auto -24px 0;padding:24px 24px calc(18px + var(--safe-b))}
 .quick button[data-x]{background:none;box-shadow:inset 0 0 0 1.5px var(--m1);font-size:min(.9375rem,4vw)}.quick button:disabled{color:var(--ph);box-shadow:inset 0 0 0 1.5px var(--line)}.quick button{white-space:nowrap;overflow:hidden}
 .fix .row{align-items:center}.fix .t{flex:1 1 auto;min-width:0;font-weight:700}.fix .t+.btn{flex:0 0 46%}

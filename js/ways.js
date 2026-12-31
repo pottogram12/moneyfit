@@ -56,7 +56,7 @@ const accountsBy = sel => {
   const list = S.accounts.filter(a => !a.archived || a.id === sel), gs = [...new Set(list.map(a => kindOf(a).group))]; if (gs.length < 2 || !Store.account(sel)) return accountsFor(sel);
   return gs.map(g => `<optgroup label="${esc(g)}">${list.filter(a => kindOf(a).group === g).map(a => `<option value="${esc(a.id)}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}${a.currency !== U.base() ? ` (${a.currency})` : ''}${a.archived ? $t(' (숨김)') : ''}</option>`).join('')}</optgroup>`).join('');
 };
-const recTop = (id, d) => $t`<div class="wood top"><div class="bar1"><div><button class="ib" data-close aria-label="닫기">${Icon.svg('left', 24, 2.4)}</button><h1 style="text-align:left"><small id="f_year"></small><span id="f_day"></span></h1></div>${dateLink(id, d, $t('날짜 변경'))}</div></div>`;
+const recTop = (id, d) => $t`<div class="wood top"><div class="bar1"><div><h1 style="text-align:left"><small id="f_year"></small><span id="f_day"></span></h1></div>${dateLink(id, d, $t('날짜 변경'))}</div></div>`;
 const recSeg = (list, on) => list.map(w => `<button data-k="${w.k}" class="${w.k === on ? 'on' : ''}" aria-pressed="${w.k === on}">${w.n}</button>`).join('');
 const recDay = (box, d) => { box.querySelector('#f_year').textContent = $t`${d.slice(0, 4)}년`; box.querySelector('#f_day').textContent = fullDay(d); };
 const whoSelect = (id, html, me = '') => `<div class="whob"><label class="me" for="${id}" id="${id}l">${me}</label><select id="${id}" class="who">${html}</select></div>`;

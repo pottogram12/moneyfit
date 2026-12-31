@@ -67,7 +67,7 @@ function txForm(opt = {}) {
       <div id="f_catbox"><div class="lab">카테고리</div><div class="cats" id="f_cats"></div></div>
       <div id="f_backbox" class="note" style="margin-top:12px"></div>
       ${assetField('f_asset', t ? t.asset : opt.asset)}</div>
-    <div class="foot"><div class="row">${t ? $t('<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>') : $t('<button class="btn line more" data-x="more">저장하고 하나&nbsp;더</button>')}<button class="btn cta wood num" data-x="save"></button></div></div></div>`;
+    <div class="foot"><div class="row">${t ? $t('<button class="btn red" data-x="del" style="flex:.5 1 0">삭제</button>') : $t('<button class="btn line more" data-x="more" aria-label="저장하고 하나 더">하나 더</button>')}<button class="btn cta wood num" data-x="save"></button></div></div></div>`;
 
   openSheet(t ? $t('기록 고치기') : $t('기록'), html, box => {
     const q = s => box.querySelector(s), amt = q('#f_amt'), date = q('#f_date'), acct = q('#f_acct'), to = q('#f_to'), toAmt = q('#f_toamt'), memo = q('#f_memo'), fee = q('#f_fee');
@@ -434,7 +434,7 @@ PAGES.acct = p => {
   const r = assetRows().find(x => x.a.id === p.id); if (!r) return subTop($t('계좌'));
   const special = assetPage(r, p); if (special) return special;
   const a = r.a, kind = kindOf(a), ripe = Term.isDue(a, r.bal), inv = isInvest(a), fx = a.currency !== U.base(), list = Store.txsIn('0000', '9999').filter(t => t.accountId === a.id || t.toAccountId === a.id), F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), max = p.max || 30;
-  return `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', $t('계좌 고치기'), `data-id="${esc(a.id)}"`)}</div></div>
+  return `<div class="top wood"><div class="bar1"><div class="grow"><h1 class="plain ellip">${esc(a.name)}</h1></div>${ib('acctEdit', 'edit', $t('계좌 고치기'), `data-id="${esc(a.id)}"`)}</div></div>
     <div class="blk"><div class="hero">${heroTop(a, `${a.bank ? esc(a.bank) + ' ' : ''}${a.type === 'debt' ? $t('갚을 돈') : kind.value || $t('잔액')}`, !a.archived && (inv ? ['value', $t`${kind.value} 갱신`] : ['adjust', $t('잔액 맞추기')]))}<b class="big num ${r.krw < 0 ? 'red' : ''}">${fx ? F(r.bal) : won(r.bal)}</b>${fx ? `<p class="say num">${r.noRate ? $t('환율을 적으면 원화로 보여드려요.') : $t`약 ${won(r.krw)}`}</p>` : ''}</div>
       ${a.term && r.bal > 0 ? termFacts(a, r.bal, ripe, F) : ''}${inv && (r.bal || r.sold) ? facts([
         r.basis && r.bal && Math.abs(r.gain) >= .005 && [kind.basis, F(r.basis)], r.basis && r.bal && Math.abs(r.gain) >= .005 && [$t`${kind.basis}보다`, `${r.gain >= 0 && !hidden() ? '+' : ''}${F(r.gain)}${hidden() ? '' : ` (${r.gain >= 0 ? '+' : ''}${(r.gain / Math.abs(r.basis) * 100).toFixed(1)}%)`}`],
@@ -878,7 +878,7 @@ PAGES.help = () => {
   const q = (t, a, open) => `<details class="qa" ${open ? 'open' : ''}><summary>${t}</summary><p>${a}</p></details>`;
   return `${subTop($t('도움말'))}<div class="blk">
     ${q($t('홈 화면에 앱처럼 두려면?'), $t`<b>아이폰</b>은 사파리에서 열고 공유 버튼을 누른 뒤 ‘홈 화면에 추가’를 골라 주세요.<br><b>안드로이드</b>는 크롬 오른쪽 위 메뉴에서 ‘홈 화면에 추가’를 골라 주세요. 인터넷이 끊겨도 열려요.${S.txs.length && inSafari() ? $t('<br><b>사파리에서 쓰던 기록은 홈 화면 앱으로 저절로 옮겨지지 않아요.</b> 먼저 백업 파일을 저장하고, 홈 화면에서 연 앱에서 불러와 주세요.') : ''}`, inSafari())}
-    ${q($t('빨리 적는 방법이 있나요?'), $t('한 건을 적을 때는 금액 아래의 이름을 누르고 금액만 적는 것이 가장 빨라요. 이어서 적으려면 ‘저장하고 하나 더’를 눌러 주세요.<br>안드로이드에서는 홈 화면의 머니핏 그림을 길게 누르면 ‘지출 적기’로 바로 들어올 수 있어요.<br>며칠 치를 빠뜨렸을 때는 전체 메뉴의 ‘은행 내역 가져오기’에서 은행 앱의 거래내역 파일을 고르면, 이미 적은 것은 빼고 한꺼번에 적어요.'))}
+    ${q($t('빨리 적는 방법이 있나요?'), $t('한 건을 적을 때는 금액 아래의 즐겨찾기를 누르고 금액만 적는 것이 가장 빨라요. 이어서 적으려면 ‘하나 더’를 눌러 주세요.<br>안드로이드에서는 홈 화면의 머니핏 그림을 길게 누르면 ‘지출 적기’로 바로 들어올 수 있어요.<br>며칠 치를 빠뜨렸을 때는 전체 메뉴의 ‘은행 내역 가져오기’에서 은행 앱의 거래내역 파일을 고르면, 이미 적은 것은 빼고 한꺼번에 적어요.'))}
     ${q($t('카드로 쓴 돈은 어떻게 적나요?'), $t('계좌 종류에서 ‘카드 대금·빚’을 하나 만들고, 카드로 쓴 지출의 출금 계좌로 골라 주세요. 카드 대금이 빠져나간 날에는 자산에서 카드 계좌를 열고 ‘갚기’를 적으면 두 번 빠지지 않아요.'))}
     ${q($t('교통비 환급은 어떻게 적나요?'), $t('수입에서 ‘환급’을 고르고 돈을 쓴 달을 정해 주세요. 통장에는 받은 날 들어오고, 지출은 돈을 쓴 달에서 줄어요.'))}
     ${q($t('주식은 매일 적어야 하나요?'), $t('아니요. 가끔 자산에서 ‘평가금액 갱신’을 누르고 증권사 앱에 보이는 금액만 적어 주세요. 주식을 산 날에는 ‘매수’를 적어요.'))}

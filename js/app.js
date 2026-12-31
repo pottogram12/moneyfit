@@ -25,6 +25,13 @@ function toast(msg) {
 function savedToast(msg) { Store.flush().then(() => toast(newsOr(msg)), () => {}); }
 
 const Sheets = [];
+// 뒤로 단추는 화면 맨 아래에 둔다. 뒤로 가기 단추가 없는 아이폰에서도 엄지가 닿는다. 화면에서는 아래 줄(#backbar), 화면을 다 덮는 창에서는 저장 단추와 같은 줄
+const backMark = () => `${Icon.svg('left', 24, 2.4)}<span>${$t('뒤로')}</span>`;
+function backInFoot(box) {
+  const rec = box.querySelector('.rec') || box; let f = rec.querySelector(':scope > .foot'); if (!f) { f = document.createElement('div'); f.className = 'foot'; rec.appendChild(f); }
+  let row = f.querySelector('.row'); if (!row) { row = document.createElement('div'); row.className = 'row'; const b = [...f.children].filter(x => x.matches('button')).pop(); if (b) b.replaceWith(row); else f.appendChild(row); if (b) row.appendChild(b); }
+  row.insertAdjacentHTML('afterbegin', `<button class="bk0" data-close>${backMark()}</button>`);
+}
 function openSheet(title, html, onMount, opt = {}) {
   const el = document.createElement('div');
   el.className = 'sheet' + (opt.full ? ' full' : '') + (opt.still ? ' still' : '');
@@ -36,6 +43,7 @@ function openSheet(title, html, onMount, opt = {}) {
   Sheets.slice(0, -1).forEach(x => { x.inert = true; });
   Back.arm();
   const box = el.querySelector('.body');
+  if (opt.full) backInFoot(box);
   if (onMount) onMount(box, el);
   if (!el.contains(document.activeElement)) el.querySelector('h2').focus({ preventScroll: true });
   return el;
@@ -162,7 +170,7 @@ function tendOthers() {
 /* ---------- 공통 조각 ---------- */
 const ib = (act, icon, label, data = '') => `<button class="ib" data-act="${act}" ${data} aria-label="${esc(label)}">${Icon.svg(icon, 24, 2.3)}</button>`;
 const menuBtn = () => (multi() ? ib('books', 'books', $t('장부 바꾸기')) : '') + ib('page', 'menu', $t('전체 메뉴'), 'data-v="menu"');
-const subTop = (title, right = '', over = '') => `<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<h1 class="plain ellip">${over ? `<small>${esc(over)}</small>` : ''}${esc(title)}</h1></div>${right}</div></div>`;
+const subTop = (title, right = '', over = '') => `<div class="top wood"><div class="bar1"><div class="grow"><h1 class="plain ellip">${over ? `<small>${esc(over)}</small>` : ''}${esc(title)}</h1></div>${right}</div></div>`;
 function monthTop(suffix, right) {
   const r = periodRange('month', App.cursor), p = periodRange('month', shiftPeriod('month', App.cursor, -1)), n = periodRange('month', shiftPeriod('month', App.cursor, 1));
   return $t`<div class="bar1"><div>${ib('month', 'left', $t`${p.year} ${p.label} 보기`, 'data-v="-1"')}<h1><button data-act="pickMonth" aria-label="${r.year} ${r.label}${suffix}, 다른 달 고르기">${small(r.year)}${r.label}${suffix}</button></h1>${ib('month', 'right', $t`${n.year} ${n.label} 보기`, 'data-v="1"')}</div><div>${right}</div></div>`;
@@ -246,7 +254,7 @@ function render() {
   S = Store.get(); U.setBase(S.settings.base); goalsMet(); if (App.news) setTimeout(() => { if (App.news) toast(newsOr('')); }, 700);
   document.documentElement.dataset.fs = S.settings.fs; paintTheme(S.settings.wood);
   const p = App.pages[App.pages.length - 1];
-  $('#app').classList.toggle('sub', !!p);
+  const bar = !!p && !['hello', 'start'].includes(p.name); $('#app').classList.toggle('sub', !!p); $('#app').classList.toggle('hasback', bar); $('#backbar').hidden = !bar; $('#backbar').innerHTML = backMark();
   $('#view').innerHTML = p ? PAGES[p.name](p) : TABS[App.tab]();
   U.$$('#tabbar .tab').forEach(b => { const on = b.dataset.tab === App.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const what = { income: $t('수입 '), transfer: $t('이체 ') }[addKind()] || '', day = App.tab === 'cal' && App.sel !== U.today() ? $t`${+App.sel.slice(8)}일 ` : ''; $('#fab').hidden = !!p || !S.accounts.length; $('#app').classList.toggle('fab', !$('#fab').hidden); $('#fab').innerHTML = $t`${Icon.svg('plus', 22, 2.4)}${day}${what}기록`;
@@ -325,7 +333,7 @@ function tabList() {
       ${seg('filter', [['all', $t('전체')], ['expense', $t('지출')], ['income', $t('수입')], ['transfer', $t('이체')]], App.filter)}</div>
     <div class="blk list">${list.length ? dayGroups(list) : $t`<p class="empty">${r.label}에 적은 기록이 없어요.</p>`}</div>`;
 }
-PAGES.find = () => $t`<div class="top wood"><div class="bar1"><div class="grow">${ib('back', 'left', $t('뒤로'))}<input id="find" type="search" enterkeyhint="search" placeholder="메모, 카테고리, 금액, 날짜" aria-label="기록 찾기" value="${esc(App.find)}" style="margin-right:12px;min-height:50px"></div></div></div><div class="blk list" id="found">${foundHTML()}</div>`;
+PAGES.find = () => $t`<div class="top wood"><div class="bar1"><div class="grow"><input id="find" type="search" enterkeyhint="search" placeholder="메모, 카테고리, 금액, 날짜" aria-label="기록 찾기" value="${esc(App.find)}" style="margin:0 12px 0 14px;min-height:50px"></div></div></div><div class="blk list" id="found">${foundHTML()}</div>`;
 // '2030년', '6월', '15일', '2030.6', '2030.6.15'처럼 날짜로 적은 낱말
 function dateWord(w) {
   let m;
@@ -415,7 +423,7 @@ function tabStats() {
 PAGES.catList = p => {
   const c = Store.category(p.id), r = p.from ? p : periodRange('month', App.cursor), list = Store.txsIn('0000', '9999').filter(t => t.categoryId === p.id && (t.kind === 'refund' ? Store.refDay(t) >= r.from && Store.refDay(t) <= r.to : t.date >= r.from && t.date <= r.to));
   const sum = U.sum(list.map(t => (t.kind === 'refund' ? -1 : 1) * (t.krw || 0)));
-  return $t`<div class="top wood"><div class="bar1"><div>${ib('back', 'left', $t('뒤로'))}<h1 class="plain">${esc(catName(c))}</h1></div></div></div><div class="blk"><div class="hero"><span>${U.fmtDateShort(r.from)} ~ ${U.fmtDateShort(r.to)}, ${U.comma(list.length)}건</span><b class="big num">${won(sum)}</b></div></div><div class="blk list">${list.length ? dayGroups(list, 1e9, { full: true }) : $t('<p class="empty">기록이 없어요.</p>')}</div>`;
+  return $t`<div class="top wood"><div class="bar1"><div><h1 class="plain">${esc(catName(c))}</h1></div></div></div><div class="blk"><div class="hero"><span>${U.fmtDateShort(r.from)} ~ ${U.fmtDateShort(r.to)}, ${U.comma(list.length)}건</span><b class="big num">${won(sum)}</b></div></div><div class="blk list">${list.length ? dayGroups(list, 1e9, { full: true }) : $t('<p class="empty">기록이 없어요.</p>')}</div>`;
 };
 
 /* ---------- 자산 ---------- */

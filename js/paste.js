@@ -117,7 +117,7 @@ function reviewSheet(list, src) {
   const P = prepare(list), { rows, acct } = P, froms = [...new Set(rows.map(r => r.from))], many = rows.length > 1, big = rows.filter(r => r.sheet).length > 20; let view = big ? 'name' : 'day';
   rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.time < b.time ? 1 : a.time > b.time ? -1 : a.i - b.i));
   closeSheets();
-  openSheet($t('한꺼번에 넣기'), $t`<div class="rec"><div class="wood top"><div class="bar1"><div><button class="ib" data-close aria-label="닫기">${Icon.svg('left', 24, 2.4)}</button><h1 style="text-align:left"><small>확인하고 저장해 주세요</small><span>${list.length}건을 찾았어요</span></h1></div></div></div>
+  openSheet($t('한꺼번에 넣기'), $t`<div class="rec"><div class="wood top"><div class="bar1"><div><h1 style="text-align:left"><small>확인하고 저장해 주세요</small><span>${list.length}건을 찾았어요</span></h1></div></div></div>
     <div class="blk" id="p_from"></div>${big ? '<div class="blk" id="p_sum"></div>' : ''}<div class="blk recb">${big ? $t('<div class="seg" role="group" id="p_view" style="margin-bottom:22px"><button data-v="name">이름별</button><button data-v="day">날짜별</button></div>') : ''}<div id="p_list" class="list"></div>${src ? $t('<button class="lnk" data-x="cols" style="margin-top:22px">이름이나 금액이 이상하면 칸 직접 고르기</button>') : ''}</div><div class="foot"><button class="btn cta wood num" data-x="save"></button></div></div>`, box => {
     const q = s => box.querySelector(s);
     const fromName = k => rows.find(r => r.from === k).label || (froms.length > 1 || !P.seen[k] ? $t('은행 이름이 없는 내역') : $t('계좌'));
