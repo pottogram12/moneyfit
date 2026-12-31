@@ -146,7 +146,7 @@ with sync_playwright() as p:
     pg.click('[data-act="way"][data-v="sell"]'); pg.fill('#s_amt', '50000'); g3 = pg.input_value('#s_now'); check('매도 기록: 오늘 금액을 고쳤으면 채우지 않음', g3 == '', g3); pg.evaluate("()=>{closeSheets();home('stats')}"); t = pg.locator('.blk').first.inner_text(); w = pg.locator('.blk', has_text='총자산 변화').inner_text(); check('통계: 순저축, 투자수익, 합계', '+2,000,000원' in t and '+200,000원' in t and '+2,200,000원' in t, t); check('총자산 변화의 합이 맞음', '+2,200,000원' in w and '모은 돈' in w and '가격 변동' not in w, w)
     pg.click('[data-act="unit"][data-v="year"]'); mid = pg.evaluate("()=>{const m=e=>{const r=e.getBoundingClientRect();return r.top+r.height/2};return [...document.querySelectorAll('.bar1 .ib')].map(b=>Math.abs(m(b)-m(document.querySelector('.bar1 h1'))))}"); check('연도 제목이 화살표와 나란함', max(mid) < 2, mid); c.close()
     # 설정
-    c, pg = ctx('2027-03-20T12:00:00+09:00'); setup(pg, AC); page(pg, 'settings'); pg.select_option('[data-set="fs"]', 'l'); pg.click('[data-act="wood"]'); pg.click('[data-w="walnut"]'); pg.wait_for_timeout(400); go(pg); r = pg.evaluate("()=>[document.documentElement.dataset.fs,document.documentElement.dataset.wood,document.querySelector('meta[name=theme-color]').content]"); check('글자 크기와 나무 색이 다시 열어도 남음', r == ['l', 'walnut', '#DFCBB6'], r); c.close()
+    c, pg = ctx('2027-03-20T12:00:00+09:00'); setup(pg, AC); page(pg, 'settings'); pg.select_option('[data-set="fs"]', 'l'); pg.click('[data-act="wood"]'); pg.click('[data-w="walnut"]'); pg.click('.sheet [data-x="save"]') if pg.locator('.sheet [data-x="save"]').count() else None; pg.wait_for_timeout(400); go(pg); r = pg.evaluate("()=>[document.documentElement.dataset.fs,document.documentElement.dataset.wood,document.querySelector('meta[name=theme-color]').content]"); check('글자 크기와 나무 색이 다시 열어도 남음', r == ['l', 'walnut', '#DFCBB6'], r); c.close()
     # 백업
     c, pg = ctx('2027-03-10T12:00:00+09:00'); setup(pg, AC + ";S.createdAt='2027-01-01';for(let i=0;i<12;i++)Store.addTx({accountId:a.id,amount:1000})"); check('백업 알림', '백업한 적이 없어요' in pg.inner_text('.alert'))
     page(pg, 'backup')
@@ -178,7 +178,7 @@ with sync_playwright() as p:
             o = pg.evaluate("()=>{const W=innerWidth,r=[];document.querySelectorAll('#view *,#tabbar *,.sheet *').forEach(e=>{if(e.closest('.freq,svg,.sr')||!e.offsetParent)return;const b=e.getBoundingClientRect();if(b.width&&(b.right>W+1||b.left<-1))r.push(e.className||e.tagName)});return [document.documentElement.scrollWidth>W,r.slice(0,3)]}")
             if o[0] or o[1]: wide.append((fs, name, o[1]))
     check('글자 크기 3가지 × 화면 29개에서 옆으로 넘치지 않음 (너비 360)', not wide, wide[:6])
-    small = pg.evaluate("()=>{S.settings.fs='m';const o=new Set();for(const t of ['cal','list','budget','stats','assets','menu','settings','rules','cats','backup','help','start']){TABS[t]?home(t):(home('cal'),go(t));document.querySelectorAll('#view *,#tabbar *').forEach(e=>{if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<14)o.add(t+':'+e.className+e.tagName);});}return [...o]}"); check('14px보다 작은 글자 없음', not small, small[:5])
+    small = pg.evaluate("()=>{S.settings.fs='m';const o=new Set();for(const t of ['cal','list','budget','stats','assets','menu','settings','rules','cats','backup','help','start']){TABS[t]?home(t):(home('cal'),go(t));document.querySelectorAll('#view *,#tabbar *').forEach(e=>{if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<(e.matches('.day span')?11:14))o.add(t+':'+e.className+e.tagName);});}return [...o]}"); check('14px보다 작은 글자 없음 (달력의 날짜 밑 금액만 11px)', not small, small[:5])
     tap = pg.evaluate("()=>{const o=new Set();for(const t of ['cal','list','budget','stats','assets','menu','settings','rules','cats','backup','help','start']){TABS[t]?home(t):(home('cal'),go(t));document.querySelectorAll('#view button,#tabbar button').forEach(e=>{const b=e.getBoundingClientRect();if(b.width&&(b.height<34||b.width<40))o.add(t+':'+(e.className||e.dataset.act)+Math.round(b.width)+'x'+Math.round(b.height))})}return [...o]}"); check('너무 작은 버튼 없음', not tap, tap[:6]); c.close()
 
     # ------------------------------------------------ 옛 버전에서 올리기 (서비스 워커 포함)
@@ -190,9 +190,9 @@ with sync_playwright() as p:
         before = pg.evaluate(snap); root['dir'] = NEW; ver = lambda: pg.evaluate("()=>typeof APP_VERSION==='undefined'?'1.0':APP_VERSION"); steps = []
         for _ in range(4):
             go(pg); pg.wait_for_timeout(3000); steps.append(ver())
-            if steps[-1] == '2.5.0': break
-        check(f'{name} → 2.5.0 기록이 그대로', steps[-1] == '2.5.0' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.5.0 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.5.0 새 기록 저장', count(pg) == 301)
-        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.5.0 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
+            if steps[-1] == '2.5.1': break
+        check(f'{name} → 2.5.1 기록이 그대로', steps[-1] == '2.5.1' and pg.evaluate(snap) == before, steps); check(f'{name} → 2.5.1 열자마자 달력', pg.locator('.days').count() == 1); add(pg, 9999); pg.wait_for_timeout(500); go(pg); check(f'{name} → 2.5.1 새 기록 저장', count(pg) == 301)
+        c.set_offline(True); go(pg); pg.evaluate("()=>{Store.reset();boot()}"); pg.wait_for_timeout(400); img = pg.evaluate("()=>[...document.images].every(i=>i.complete&&i.naturalWidth)"); fnt = pg.evaluate("()=>document.fonts.check('700 16px MF')"); check(f'{name} → 2.5.1 인터넷 없이 그림과 글꼴까지 열림', pg.locator('.hello img').count() == 1 and img and fnt, (img, fnt)); c.close()
     errs = [e for e in errs if e != 'full']      # 'full'은 QA-1b에서 일부러 낸 오류
     check('화면 오류 없음', not errs, errs[:3]); b.close()
 bad = [n for n, ok in R if not ok]; print(f'\n{len(R)-len(bad)}/{len(R)} 통과'); sys.exit(1 if bad else 0)

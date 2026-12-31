@@ -96,10 +96,10 @@ with sync_playwright() as pw:
         if min(r[0],r[1],r[2])<4.5 or r[3]<6.5 or r[4]<5 or not r[5] or r[6]!=7: low.append((k,r))
         p.evaluate("()=>{App.pages=[{name:'hello'}];render()}"); p.wait_for_timeout(30)
     check('모든 테마에서 글씨가 읽힘',not low,low); p.wait_for_timeout(300); check('테마 그림이 모두 있음',not miss,miss)
-    p.evaluate("()=>{home('cal');go('settings')}"); p.click('[data-act="wood"]'); check('테마 고르기: 세 묶음',p.locator('.sheet .thh').all_inner_texts()==['사진','단색','나무']); p.click('[data-w="p-moon"]'); r=p.evaluate("()=>[S.settings.wood,document.documentElement.dataset.wood]"); check('누르면 바로 바뀜',r==['p-moon']*2 and p.get_attribute('[data-w="p-moon"]','aria-pressed')=='true',r)
+    p.evaluate("()=>{home('cal');go('settings')}"); p.click('[data-act="wood"]'); check('테마 고르기: 세 묶음',p.locator('.sheet .thh').all_inner_texts()==['사진','단색','나무']); p.click('[data-w="p-moon"]'); r=p.evaluate("()=>document.documentElement.dataset.wood"); check('누르면 미리 보이고',r=='p-moon' and p.get_attribute('[data-w="p-moon"]','aria-pressed')=='true',r); p.click('.sheet [data-x="save"]'); r=p.evaluate("()=>[S.settings.wood,document.documentElement.dataset.wood]"); check('저장하면 바뀜',r==['p-moon']*2,r); p.click('[data-act="wood"]'); p.wait_for_timeout(120)
     r=p.evaluate("()=>{const g=k=>getComputedStyle(document.querySelector('[data-w=\"'+k+'\"] i')).backgroundImage;return [g('birch'),g('c-sky'),g('p-sea')]}"); check('사진 테마를 쓰는 중에도 견본은 제 무늬',['grain' in r[0],r[1],'t-sea' in r[2]]==[True,'none',True],r); p.evaluate("()=>closeSheets()")
     p.evaluate("()=>{S.settings.wood='없는것';render()}"); check('모르는 테마면 자작나무',p.evaluate("()=>document.documentElement.dataset.wood")=='birch')
-    p.evaluate("()=>bookForm()"); p.click('[data-x="theme"]'); p.click('[data-w="c-plum"]'); p.go_back(); p.wait_for_timeout(120); r=[p.inner_text('#b_theme'),p.evaluate("()=>S.settings.wood")]; check('장부의 테마를 골라도 지금 장부는 그대로',r==['자두','없는것'],r); p.evaluate("()=>closeSheets()")
+    p.evaluate("()=>bookForm()"); p.click('[data-x="theme"]'); p.click('[data-w="c-plum"]'); p.locator('.sheet').last.locator('[data-x="save"]').click(); p.wait_for_timeout(120); r=[p.inner_text('#b_theme'),p.evaluate("()=>S.settings.wood")]; check('장부의 테마를 골라도 지금 장부는 그대로',r==['자두','없는것'],r); p.evaluate("()=>closeSheets()")
     r=p.evaluate("()=>getComputedStyle(document.querySelector('#tabbar button')).userSelect"); check('메뉴 글자가 선택되지 않음',r=='none',r); c.close()
 
     # ---- 날짜 창

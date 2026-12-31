@@ -11,20 +11,25 @@ const U = (() => {
     const s = v.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     return (neg ? '-' : '') + s;
   }
+  // 기본 화폐: 합계와 달력, 예산을 이 화폐로 보여준다. 설정에서 바꾼다 (Store.setBase)
+  let BASE = 'KRW';
+  const setBase = c => { BASE = CURRENCIES[c] ? c : 'KRW'; }, base = () => BASE, digits = (c = BASE) => (CURRENCIES[c] || { digits: 2 }).digits, toBase = n => +(n || 0).toFixed(digits()) || 0;
+  const scale = (c = BASE) => (CURRENCIES[c] || { s: 1 }).s;      // 만 원쯤 되는 돈을 그 화폐로 셀 때 곱하는 수
   // 원화 표시 (소수점 없음)
   const KO = $t.code === 'ko', sign$ = s => (KO ? s : s.replace(/^([+-]?)/, '$1₩'));      // 한국어는 1,000원, 다른 언어는 ₩1,000
-  const won = n => sign$(comma(Math.round(n || 0))) + (KO ? '원' : '');
-  const wonS = n => comma(Math.round(n || 0));
+  const krw = n => sign$(comma(Math.round(n || 0))) + (KO ? '원' : ''), won = n => (BASE === 'KRW' ? krw(n) : fx(n || 0, BASE));      // won: 기본 화폐로
+  const wonS = n => comma(toBase(n), digits());
   // 부호 포함
   function signed(n, suffix = '원') {
+    if (BASE !== 'KRW' && suffix === '원') { const v = toBase(n); return (v > 0 ? '+' : v < 0 ? '-' : '') + fx(Math.abs(v), BASE); }
     const r = Math.round(n || 0);
     const s = (r > 0 ? '+' : r < 0 ? '-' : '') + comma(Math.abs(r)); return suffix === '원' && !KO ? sign$(s) : s + suffix;
   }
   // 외화 표시
   function fx(n, code) {
-    if (code === 'KRW') return won(n);
+    if (code === 'KRW') return krw(n);
     const c = CURRENCIES[code] || { symbol: '', digits: 2 };
-    const d = code === 'KRW' ? 0 : c.digits;
+    const d = c.digits;
     return (n < 0 && Math.round(-n * 10 ** d) ? '-' : '') + c.symbol + comma(Math.abs(n), d);      // -$12.30
   }
   // 축약 (그래프 축)
@@ -38,6 +43,7 @@ const U = (() => {
   const K3 = { en: ['K', 'M', 'B'], vi: ['K', 'tr', 'tỷ'] }[$t.code], WAN = { ja: ['万', '億', '兆', 'ウォン'], zh: ['万', '亿', '万亿', '韩元'] }[$t.code] || ['만', '억', '조', '원'];
   // 달력 칸처럼 좁은 곳: 9,500 / 10.8만 / 212만 / 1235만 / 1.2억 (글자를 아주 크게 볼 때는 10만부터 소수점을 뺀다)
   function short(n, big = false) {
+    if (digits() && Math.abs(n || 0) < 1000) { const x = Math.abs(n || 0); return String(+x.toFixed(x < 10 ? 2 : x < 100 ? 1 : 0)); }      // 4.5, 12.8, 134
     const v = Math.abs(Math.round(n || 0));
     if (v < 1e4) return comma(v);
     if (K3) { const [d, u] = v < 999500 ? [1e3, K3[0]] : v < 999.5e6 ? [1e6, K3[1]] : [1e9, K3[2]], x = v / d; return (x >= (big ? 10 : 100) ? Math.round(x) : +x.toFixed(1)) + u; }
@@ -118,17 +124,17 @@ const U = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const sum = arr => arr.reduce((a, b) => a + b, 0);
 
-  return { uid, comma, won, wonS, signed, fx, abbr, short, wide, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, bigWords: !K3, fmtDate, fmtDay, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
+  return { base, setBase, scale, digits, toBase, uid, comma, won, wonS, signed, fx, abbr, short, wide, maskNumber, unmask, korean, today, ymd, parse, addDays, addMonths, daysInMonth, weekday, WD, bigWords: !K3, fmtDate, fmtDay, fmtDateShort, monthStart, monthEnd, yearStart, yearEnd, weekStart, weekEnd, daysBetween, relDays, weekLabel, $, $$, esc, download, clamp, sum, pad };
 })();
 
-/* 통화 정의: rate = 1단위당 원화. per = 입력 편의 단위 (엔은 100엔당) */
+/* 통화 정의. per = 입력 편의 단위 (엔은 100엔당), s = 금액 크기 (만 원 × s가 그 화폐의 비슷한 자릿수), near = 어림 환율(원). 예시와 입력 방향을 정할 때만 쓴다 */
 const CURRENCIES = {
-  KRW: { name: $t('원화'), symbol: '₩', digits: 0, per: 1 },
-  USD: { name: $t('미국 달러'), symbol: '$', digits: 2, per: 1 },
-  JPY: { name: $t('일본 엔'), symbol: '¥', digits: 0, per: 100 },
-  EUR: { name: $t('유로'), symbol: '€', digits: 2, per: 1 },
-  CNY: { name: $t('위안'), symbol: '¥', digits: 2, per: 1 },
-  GBP: { name: $t('파운드'), symbol: '£', digits: 2, per: 1 },
-  HKD: { name: $t('홍콩 달러'), symbol: 'HK$', digits: 2, per: 1 },
-  VND: { name: $t('동'), symbol: '₫', digits: 0, per: 100 },
+  KRW: { name: $t('원화'), symbol: '₩', digits: 0, per: 1, s: 1, near: 1 },
+  USD: { name: $t('미국 달러'), symbol: '$', digits: 2, per: 1, s: .001, near: 1400 },
+  JPY: { name: $t('일본 엔'), symbol: '¥', digits: 0, per: 100, s: .1, near: 9.3 },
+  EUR: { name: $t('유로'), symbol: '€', digits: 2, per: 1, s: .001, near: 1500 },
+  CNY: { name: $t('위안'), symbol: '¥', digits: 2, per: 1, s: .01, near: 195 },
+  GBP: { name: $t('파운드'), symbol: '£', digits: 2, per: 1, s: .001, near: 1800 },
+  HKD: { name: $t('홍콩 달러'), symbol: 'HK$', digits: 2, per: 1, s: .01, near: 180 },
+  VND: { name: $t('동'), symbol: '₫', digits: 0, per: 100, s: 20, near: .055 },
 };

@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -41,7 +41,7 @@ function openSheet(title, html, onMount, opt = {}) {
   return el;
 }
 function closeSheet() {
-  const el = Sheets.pop(); if (!el) return false;
+  const el = Sheets.pop(); if (!el) return false; if (el._bye) el._bye();
   el.remove();
   const top = Sheets[Sheets.length - 1];
   if (top) top.inert = false; else { document.body.style.overflow = ''; $('#app').inert = false; }
@@ -67,16 +67,34 @@ function saveErrorSheet() {
 }
 
 /* ---------- 뒤로 가기 ----------
-   화면이나 창을 하나라도 열면 방문 기록에 한 칸을 만들어 두고, 뒤로 가기를 누르면 맨 위부터 닫는다 */
+   뒤로 가기를 누를 때마다 맨 위의 창이나 화면을 하나 닫고, 더 닫을 것이 없으면 나갈지 묻는다.
+   크롬은 화면을 누르지 않은 채 새로 만든 방문 기록을 뒤로 가기에서 건너뛴다. 그래서 뒤로 갈 때마다 한 칸씩 만들지 않고,
+   화면을 누를 때마다 미리 여러 칸(DEEP)을 채워 둔다. 연달아 눌러도 그만큼은 앱 안에 머문다 */
 const Back = {
-  armed: false,
-  arm() { if (!this.armed) { try { history.pushState({ mf: 1 }, ''); this.armed = true; } catch (e) { /* 무시 */ } } },
-  pop() {
-    this.armed = false;
-    if (closeSheet() || goBack()) { if (Sheets.length || (App.pages.length && !atHello()) || App.tab !== 'cal') this.arm(); }
-    else if (App.tab !== 'cal') home('cal');
+  DEEP: 12, at: 0, leaving: false,
+  push(n) { try { while (this.at < n) { history.pushState({ mf: this.at + 1 }, ''); this.at++; } } catch (e) { /* 무시 */ } },
+  arm() { if (!this.at) this.push(1); },
+  fill() { if (!this.leaving) this.push(this.DEEP); },
+  pop(e) {
+    const to = (e && e.state && e.state.mf) || 0, on = to < this.at; this.at = to; if (location.hash || !on) return;       // 앞으로 가기와 #new 같은 바로 가기는 그냥 둔다
+    if (this.leaving) { this.leaving = false; return; }
+    const top = Sheets[Sheets.length - 1]; if (top && top.dataset.exit) return;                             // 묻는 중에 또 눌러도 나가지 않는다
+    if (closeSheet() || goBack()) return;
+    if (App.tab !== 'cal') { home('cal'); return; }
+    askExit();
   },
 };
+function askExit() {
+  openSheet($t('앱을 나갈까요?'), $t`<div class="row" style="margin-top:14px"><button class="btn line" data-x="out">나가기</button><button class="btn cta wood" data-x="stay">계속 쓰기</button></div>`, (box, el) => {
+    el.dataset.exit = 1; box.querySelector('[data-x="stay"]').onclick = closeSheet;
+    box.querySelector('[data-x="out"]').onclick = () => {
+      closeSheet(); Store.flush().catch(() => {}).then(() => {
+        const n = Back.at; Back.leaving = true; if (n) history.go(-n); else Back.leaving = false;                // 미리 채운 칸을 모두 지나 맨 처음으로
+        setTimeout(() => { window.close(); setTimeout(() => { if (!document.hidden) toast($t('뒤로 가기를 한 번 더 누르면 나가요')); }, 250); }, 150);
+      });
+    };
+  });
+}
 function go(name, args = {}) {
   App.catMove = '';
   const cur = App.pages[App.pages.length - 1]; (cur || App).scroll = window.scrollY;
@@ -88,7 +106,7 @@ function goBack() {
   App.pages.pop(); render();
   const cur = App.pages[App.pages.length - 1]; window.scrollTo(0, (cur || App).scroll || 0); return true;
 }
-function home(tab) { closeSheets(); App.pages = []; if (tab) App.tab = tab; if (App.tab !== 'cal') Back.arm(); render(); window.scrollTo(0, 0); }
+function home(tab) { closeSheets(); App.pages = []; if (tab) App.tab = tab; render(); window.scrollTo(0, 0); }
 
 /* ---------- 테마 ----------
    [번호, 이름, 휴대폰 맨 윗줄 색]. 색은 css/themes.css(나무는 app.css)에 있다. 설정에는 처음 이름 그대로 wood로 저장한다 */
@@ -158,7 +176,7 @@ const li = (act, data, icon, title, sub, right) => `<button class="li" data-act=
 
 /* 기록 한 줄 */
 function txRow(t, where) {             // where: 찾기 결과처럼 어느 계좌인지도 보여줄 때
-  const a = Store.account(t.accountId), c = Store.category(t.categoryId), cur = a ? a.currency : t.currency || 'KRW', memo = t.memo ? esc(t.memo) : '', at = esc(acctName(t.accountId));
+  const a = Store.account(t.accountId), c = Store.category(t.categoryId), cur = a ? a.currency : t.currency || U.base(), memo = t.memo ? esc(t.memo) : '', at = esc(acctName(t.accountId));
   let icon = Icon.cat(c), title = memo || esc(catName(c)), sub = [where && memo && esc(catName(c)), where && at], amt, cls = '';
   if (t.kind === 'expense') amt = '-' + won(t.krw);
   else if (t.kind === 'income') { amt = '+' + won(t.krw); cls = 'inc'; }
@@ -173,7 +191,7 @@ function txRow(t, where) {             // where: 찾기 결과처럼 어느 계�
   if (t.rid && where) sub.push($t('자동 기록'));
   if (t.date > U.today()) sub.push($t('예정'));
   sub = sub.filter(Boolean).join(', ');
-  return `<button class="tx" data-act="tx" data-id="${esc(t.id)}" aria-label="${[title, memo && ['expense', 'income'].includes(t.kind) && esc(catName(c)), sub, amt].filter(Boolean).join(', ')}">${Icon.chip(icon)}<span class="t"><span class="ellip" style="display:block">${title}</span>${sub ? `<small class="ellip">${sub}</small>` : ''}</span><span class="a num ${cls}">${amt}${cur !== 'KRW' && !['valuation', 'adjust', 'sell', 'price', 'hold', 'split'].includes(t.kind) && !hidden() ? `<small>${U.fx(t.amount, cur)}</small>` : ''}</span></button>`;
+  return `<button class="tx" data-act="tx" data-id="${esc(t.id)}" aria-label="${[title, memo && ['expense', 'income'].includes(t.kind) && esc(catName(c)), sub, amt].filter(Boolean).join(', ')}">${Icon.chip(icon)}<span class="t"><span class="ellip" style="display:block">${title}</span>${sub ? `<small class="ellip">${sub}</small>` : ''}</span><span class="a num ${cls}">${amt}${cur !== U.base() && !['valuation', 'adjust', 'sell', 'price', 'hold', 'split'].includes(t.kind) && !hidden() ? `<small>${U.fx(t.amount, cur)}</small>` : ''}</span></button>`;
 }
 // 평가금액·잔액 맞추기: 얼마나 달라졌는지. 이익이나 손실이라고 하지 않는다
 // 종목 기록에 붙는 설명
@@ -181,7 +199,7 @@ const stockWhat = (t, a) => (hidden() ? { buy: $t('매수'), sell: $t('매도'),
 function changed(t) {
   if (t.kind === 'valuation' && Store.isFirstValue(t.id)) return $t('처음 등록한 금액');
   const a = Store.account(t.accountId), d = (t.kind === 'price' ? Store.balanceAfter(t.id) || 0 : t.amount) - Store.balanceBefore(t.id);
-  return Math.abs(d) < .005 ? $t('그대로') : `${hidden() ? '•••••' : U.fx(Math.abs(d), a ? a.currency : 'KRW')} ${d > 0 ? $t('늘어남') : $t('줄어남')}`;
+  return Math.abs(d) < .005 ? $t('그대로') : `${hidden() ? '•••••' : U.fx(Math.abs(d), a ? a.currency : U.base())} ${d > 0 ? $t('늘어남') : $t('줄어남')}`;
 }
 const ruleRow = u => { const { d, r } = u, c = Store.category(r.categoryId); return $t`<button class="tx" data-act="rule" data-id="${esc(r.id)}">${Icon.chip(r.kind === 'transfer' ? 'swap' : Icon.cat(c))}<span class="t">${esc(r.name)}<small>고정 ${r.kind === 'income' ? $t('수입') : r.kind === 'transfer' ? $t('이체') : $t('지출')}</small></span><span class="a num ${r.kind === 'income' ? 'inc' : 'dim'}">${r.kind === 'income' ? '+' : r.kind === 'expense' ? '-' : ''}${won(ruleKrw(r))}</span></button>`; };
 const ruleKrw = r => { const a = Store.account(r.accountId); return r.amount * (a ? Store.rate(a.currency) || 1 : 1); };
@@ -225,7 +243,7 @@ const PAGES = {};                 // forms.js가 나머지를 채운다
 // 기록 단추가 여는 종류: 달력은 지출·수입 보기를, 내역은 고른 필터를 따른다
 const addKind = () => (App.tab === 'cal' ? App.calKind : App.tab === 'list' && ['income', 'transfer'].includes(App.filter) ? App.filter : 'expense');
 function render() {
-  S = Store.get(); goalsMet(); if (App.news) setTimeout(() => { if (App.news) toast(newsOr('')); }, 700);
+  S = Store.get(); U.setBase(S.settings.base); goalsMet(); if (App.news) setTimeout(() => { if (App.news) toast(newsOr('')); }, 700);
   document.documentElement.dataset.fs = S.settings.fs; paintTheme(S.settings.wood);
   const p = App.pages[App.pages.length - 1];
   $('#app').classList.toggle('sub', !!p);
@@ -235,6 +253,7 @@ function render() {
 }
 
 /* ---------- 달력 ---------- */
+const HEAT = [5e3, 1e4, 3e4, 5e4, 1e5, 5e5, 1e6];
 function tabCal() {
   const r = periodRange('month', App.cursor), today = U.today(), f = Store.flow(r.from, r.to), budget = S.settings.budgetTotal;
   if (App.sel < r.from || App.sel > r.to) App.sel = today >= r.from && today <= r.to ? today : r.from > today ? r.from : (S.txs.filter(t => t.date >= r.from && t.date <= r.to).map(t => t.date).sort().pop() || r.to);
@@ -247,8 +266,8 @@ function tabCal() {
   });
   const due = {}; Store.upcoming(r.from, r.to).forEach(u => { (due[u.d] = due[u.d] || []).push(u); });
   const inc = App.calKind === 'income', key = inc ? 'i' : 'e', word = inc ? $t('수입') : $t('지출');
-  const vals = Object.values(by).map(b => b[key]).filter(Boolean), avg = vals.length ? U.sum(vals) / vals.length : 0;
-  const heat = v => (!v ? 0 : v < avg * .45 ? 1 : v < avg ? 2 : v < avg * 1.8 ? 3 : 4);
+  // 색 단계: 0원은 흰색, 5천·1만·3만·5만·10만·50만·100만 원에서 한 단계씩 짙어진다 (색은 css/themes.css)
+  const heat = v => (v > 0 ? 1 + HEAT.filter(x => v >= x * U.scale()).length : 0);
   const ws = S.settings.weekStart, a = U.weekStart(r.from, ws), z = U.weekEnd(r.to, ws); let cells = '';
   for (let d = a; d <= z; d = U.addDays(d, 1)) {
     if (d < r.from || d > r.to) { cells += '<span></span>'; continue; }
@@ -261,7 +280,7 @@ function tabCal() {
   const day = by[sel] ? by[sel][key] : 0, list = Store.txsIn(sel, sel), h = Holiday.name(sel), ddue = due[sel] || [], ends = sel <= today ? [] : S.accounts.filter(a => !a.archived).flatMap(a => { const F = n => (hidden() ? '•••••' : U.fx(n, a.currency)), bal = Store.balances()[a.id].bal; return [a.term && a.term.end === sel && bal > 0 && (p => [a, $t('만기'), p.known ? $t('세금을 뺀 이자까지 받을 돈') : $t('원금'), F(p.total)])(Term.plan(a, bal)), a.bond && bal > 0 && a.bond.every && Bond.dates(a.bond, U.addDays(sel, -1), sel).length && [a, $t('이자'), $t('세금을 뺀 이자'), F(Bond.coupon(a.bond, digitsOf(a)).net)], a.bond && bal > 0 && a.bond.end === sel && [a, $t('만기'), $t('돌려받을 돈'), F(a.bond.face)], isEst(a) && estOf(a).end === sel && [a, $t('계약 끝나는 날'), '', '']].filter(Boolean); });
   const left = budget - f.expense;
   return `<div class="top wood">${monthTop('', menuBtn())}</div>
-    <div class="blk sum"><div class="calsum"><b class="num" role="text" aria-label="${word} ${won(inc ? f.income : f.expense)}">${won(inc ? f.income : f.expense)}</b>${seg('calKind', [['expense', $t('지출')], ['income', $t('수입')]], App.calKind)}</div>
+    <div class="blk sum"><div class="calsum"><p class="calbig"><span>${word}</span><b class="num">${won(inc ? f.income : f.expense)}</b></p>${seg('calKind', [['expense', $t('지출')], ['income', $t('수입')]], App.calKind)}</div>
       <p class="calsub num"><span>${inc ? $t`지출 ${won(f.expense)}` : $t`수입 ${won(f.income)}`}</span>${budget ? `<span class="${left < 0 ? 'red' : ''}">${left < 0 ? $t('예산 초과') : $t('남은 예산')} ${won(Math.abs(left))}</span>` : ''}</p>
     <div class="cal"><div class="wk" aria-hidden="true">${names.map(i => `<span class="${i ? '' : 'h'}">${U.WD[i]}</span>`).join('')}</div><div class="days">${cells}</div></div></div>
     <div class="blk panel">${ripeNotice()}<div class="between dayt"><h2>${dayLabel(sel)}${h ? ` <span class="holi">${esc(h)}</span>` : ''}</h2><div class="daysum num">${day ? `${word} <b>${won(day)}</b>` : ''}</div></div>
@@ -336,12 +355,12 @@ function foundHTML() {
 function tabBudget() {
   const r = periodRange('month', App.cursor), t = U.today(), f = Store.flow(r.from, r.to), total = S.settings.budgetTotal, now = t >= r.from && t <= r.to;
   const fixed = U.sum(Store.upcoming(r.from, r.to).filter(u => u.r.kind === 'expense').map(u => ruleKrw(u.r)));
-  const left = total - f.expense, days = U.daysBetween(t, r.to) + 1, each = Math.floor((left - fixed) / days / 100) * 100, part = (U.daysBetween(r.from, t) + .5) / (U.daysBetween(r.from, r.to) + 1) * 100;
+  const left = total - f.expense, days = U.daysBetween(t, r.to) + 1, step = 100 * U.scale(), each = +(Math.floor((left - fixed) / days / step + 1e-9) * step).toFixed(2), part = (U.daysBetween(r.from, t) + .5) / (U.daysBetween(r.from, r.to) + 1) * 100;
   const cats = S.categories.filter(c => c.type === 'expense').map(c => ({ c, used: f.byCat[c.id] || 0, max: S.budgets[c.id] || 0 }));
   const set = cats.filter(x => x.max > 0), rest = cats.filter(x => !x.max && x.used > 0).sort((a, b) => b.used - a.used), idle = cats.filter(x => !x.max && !(x.used > 0));
   let head;
   if (!total) {
-    const m = [1, 2, 3].map(i => periodRange('month', shiftPeriod('month', r.from, -i))).map(x => Store.flow(x.from, x.to).expense).filter(Boolean), avg = m.length ? Math.round(U.sum(m) / m.length / 1e4) * 1e4 : 0;
+    const m = [1, 2, 3].map(i => periodRange('month', shiftPeriod('month', r.from, -i))).map(x => Store.flow(x.from, x.to).expense).filter(Boolean), avg = m.length ? Math.round(U.sum(m) / m.length / (1e4 * U.scale())) * 1e4 * U.scale() : 0;
     head = $t`<div class="hero"><span>한 달 예산</span><b class="big">아직 없어요</b><p class="say">${avg ? $t`지난 ${m.length}달은 한 달에 평균 ${won(avg)} 썼어요.` : $t('한 달에 쓸 돈을 정하면 하루에 얼마씩 쓸 수 있는지 알려드려요.')}</p></div>`;
   } else head = $t`<div class="hero"><span>${left < 0 ? $t('예산 초과') : $t('남은 예산')}</span><b class="big num ${left < 0 ? 'red' : ''}">${won(Math.abs(left))}</b>
       <p class="say">${!now ? (r.to < t ? (left < 0 ? $t('예산보다 더 썼어요.') : $t('예산 안에서 썼어요.')) : $t('아직 시작하지 않은 달이에요.')) : left < 0 ? $t`이번 달은 ${days}일 남았어요.` : each <= 0 ? $t`고정 지출 ${won(fixed)}이 나가면 예산을 넘어요.` : $t`${fixed ? $t`고정 지출 ${won(fixed)}을 빼고, ` : ''}${days}일 동안 하루 ${won(each)}씩 쓸 수 있어요.`}</p>
@@ -409,7 +428,7 @@ function assetRows() {
 function tabAssets() {
   const t = U.today(), rows = assetRows(), total = U.sum(rows.filter(r => r.a.include !== false).map(r => r.krw)), live = rows.filter(r => !r.a.archived), gone = rows.filter(r => r.a.archived);
   const row = r => {
-    const a = r.a, fx = a.currency !== 'KRW', k = kindOf(a), pct = r.basis ? r.gain / Math.abs(r.basis) * 100 : 0, left = a.term && a.term.end ? U.daysBetween(t, a.term.end) : 0, pay = a.term ? Term.rateOn(a.term, t) : 0;
+    const a = r.a, fx = a.currency !== U.base(), k = kindOf(a), pct = r.basis ? r.gain / Math.abs(r.basis) * 100 : 0, left = a.term && a.term.end ? U.daysBetween(t, a.term.end) : 0, pay = a.term ? Term.rateOn(a.term, t) : 0;
     const sub = [a.include === false && $t('합계에서 뺌'), a.term && r.bal > 0 ? (!a.term.end ? (pay > 0 ? $t`연 ${pay}%` : '') : left > 0 ? $t`만기 ${U.comma(left)}일 전` : $t('만기가 됐어요')) : a.bond && r.bal && U.daysBetween(t, a.bond.end) <= 365 ? (a.bond.end > t ? $t`만기 ${U.comma(U.daysBetween(t, a.bond.end))}일 전` : $t('만기가 됐어요')) : isEst(a) && estOf(a).kind === 'deposit' ? (estOf(a).end ? (estOf(a).end > t ? $t`계약 ${U.comma(U.daysBetween(t, estOf(a).end))}일 남음` : $t('계약이 끝났어요')) : '') : k.value && r.bal && Math.abs(r.gain) >= .5 ? (hidden() || !r.basis ? $t`${k.basis}보다 ${signed(r.gain * Store.rate(a.currency))}` : $t`${k.basis}보다 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`) : '', r.noRate ? $t('환율을 적어 주세요') : ''].filter(Boolean).join(', ');
     return `<button class="li" data-act="acct" data-id="${esc(a.id)}"><span class="t">${esc(a.name)}${sub ? `<small>${sub}</small>` : ''}</span><span class="a num ${r.krw < 0 ? 'red' : ''}">${won(r.krw)}${fx && !hidden() ? `<small class="dim">${U.fx(r.bal, a.currency)}</small>` : ''}</span></button>`;
   };
@@ -446,7 +465,8 @@ PAGES.menu = () => {
       ${nav('page', 'data-v="cats"', $t('카테고리'), $t`${S.categories.length}개`, 'tag')}
       ${nav('budget', '', $t('예산'), s.budgetTotal ? won(s.budgetTotal) : $t('정하기'), 'pie')}
       ${nav('page', 'data-v="rules"', $t('고정 지출·수입'), rules ? $t`${rules}개` : '', 'rep')}
-      ${nav('rates', '', $t('환율'), used.join(', '), 'fx')}</div>
+      ${nav('rates', '', $t('환율'), used.join(', '), 'fx')}
+      ${nav('baseCur', '', $t('기본 화폐'), CURRENCIES[U.base()].name, 'coin')}</div>
     <div class="blk">
       ${nav('page', 'data-v="mile"', $t('이정표'), goalsOf().length ? $t`목표 ${goalsOf().length}개` : '', 'flag')}</div>
     <div class="blk">
@@ -530,7 +550,9 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'find') { App.find = e.target.value; App.findMax = FIND_STEP; $('#found').innerHTML = foundHTML(); } });
 document.addEventListener('change', e => { if (e.target.id === 'findYear') { App.findYear = e.target.value; App.findMax = FIND_STEP; $('#found').innerHTML = foundHTML(); } });
-window.addEventListener('popstate', () => Back.pop());
+window.addEventListener('popstate', e => Back.pop(e));
+Back.at = (history.state && history.state.mf) || 0;      // 새로 고쳐도 채워 둔 칸은 남아 있다
+document.addEventListener('click', () => Back.fill(), true);
 
 $('#tabbar').setAttribute('aria-label', $t('메뉴')); $('#tabbar').innerHTML = [['cal', 'cal', $t('달력')], ['list', 'list', $t('내역')], ['budget', 'pie', $t('예산')], ['stats', 'bar', $t('통계')], ['assets', 'wallet', $t('자산')]].map(([k, i, n]) => `<button class="tab" data-tab="${k}"><span>${Icon.svg(i, 24, 2)}</span>${n}</button>`).join('');
 if ('serviceWorker' in navigator) {
@@ -543,7 +565,7 @@ if ('serviceWorker' in navigator) {
 
 /* ---------- 시작 ---------- */
 function boot() {
-  S = Store.get(); App.pages = []; App.tab = 'cal'; App.cursor = App.dcursor = App.sel = U.today();
+  S = Store.get(); U.setBase(S.settings.base); App.pages = []; App.tab = 'cal'; App.cursor = App.dcursor = App.sel = U.today();
   if (settleCats(S)) Store.save(true);
   runDue(); render(); window.scrollTo(0, 0);
   if (!S.accounts.length && !S.txs.length && !multi()) go('start');

@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   showKorean: true,       // 금액 한글 읽기
   hideAmounts: false,
   budgetTotal: 0,
+  base: 'KRW',            // 기본 화폐. 바꿀 때는 setBase를 쓴다 (환율과 지난 기록도 함께 바뀐다)
   favs: [],               // 즐겨찾기한 기록 이름 [{k: 종류, n: 메모}]. 고칠 때는 새 배열로 바꾼다
   reminderDays: 14,       // 평가 갱신 알림 기준
   backupDays: 14,         // 백업 알림 기준 (0 = 끔)
@@ -76,9 +77,9 @@ const Store = (() => {
       accounts: [],
       txs: [],
       categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
-      rates: { KRW: 1 },                 // 1단위당 원화 (현재)
+      rates: { KRW: 1 },                 // 1단위가 기본 화폐로 얼마인지 (현재)
       rateHistory: [],                   // {date, code, rate}
-      budgets: {},                       // categoryId -> 월 예산(원)
+      budgets: {},                       // categoryId -> 월 예산(기본 화폐)
       recurring: [],                     // 고정 지출·수입 규칙
       goals: [],                         // 목표 {id, name, amount, src: 'total'|계좌, base, start, due, done}
       settings: { ...DEFAULT_SETTINGS },
@@ -113,7 +114,7 @@ const Store = (() => {
   /* ===== 장부 =====
      장부마다 계좌·기록·카테고리·예산을 통째로 나눠 둔다. 처음 쓰던 장부는 'db' 자리에 그대로 있고, 나머지는 'db:번호' 자리에 따로 저장한다.
      books가 null이면 장부를 나눈 적이 없는 것이고, 2.0과 똑같이 움직인다 */
-  const SHARED = ['fs', 'hello', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'gAt', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
+  const SHARED = ['base', 'fs', 'hello', 'showKorean', 'hideAmounts', 'weekStart', 'backupDays', 'lastBackup', 'gAt', 'backupSnooze', 'homeSnooze'];      // 모든 장부가 함께 쓰는 설정
   let book = 'main', books = null, others = {}, foreign = [], wipe = false, quiet = false;
   const dbKey = id => (id === 'main' ? 'db' : 'db:' + id), metaKey = id => (id === 'main' ? 'meta' : 'meta:' + id);
   const pickShared = s => Object.fromEntries(SHARED.map(k => [k, s[k]]));
@@ -349,7 +350,7 @@ const Store = (() => {
      양쪽 장부에 kind 'move' 기록이 하나씩 생기고 peer로 서로를 가리킨다. amount는 나간 돈이면 음수. 수입·지출이 아니다 */
   function sendTo(to, acctId, p) {
     const a = account(p.accountId), od = others[to], b = od && od.accounts.find(x => x.id === acctId); if (!a || !b) return null;
-    const id = U.uid('t'), id2 = U.uid('t'), at = Date.now(), inAmt = p.toAmount != null ? p.toAmount : p.amount, r2 = b.currency === 'KRW' ? 1 : b.currency === a.currency ? p.rate : (od.rates[b.currency] || rate(b.currency) || 1);
+    const id = U.uid('t'), id2 = U.uid('t'), at = Date.now(), inAmt = p.toAmount != null ? p.toAmount : p.amount, r2 = b.currency === baseCur() ? 1 : b.currency === a.currency ? p.rate : (od.rates[b.currency] || rate(b.currency) || 1);
     const twin = { id: id2, date: p.date, kind: 'move', amount: inAmt, currency: b.currency, rate: r2, krw: inAmt * r2, accountId: b.id, toAccountId: null, toAmount: null, categoryId: null, memo: p.memo || '', createdAt: at, peer: { book, name: bookOf(book).name, acct: a.id, acctName: a.name, tx: id } };
     later(to, d => { d.txs.push({ ...twin }); });
     return addTx({ id, date: p.date, kind: 'move', amount: -p.amount, currency: a.currency, rate: p.rate, accountId: a.id, memo: p.memo || '', createdAt: at, ...(p.seq != null ? { seq: p.seq } : {}), peer: { book: to, name: bookOf(to).name, acct: b.id, acctName: b.name, tx: id2 } });
@@ -383,7 +384,7 @@ const Store = (() => {
     const acc = { ...a }, hist = db.rateHistory.filter(h => h.code === a.currency), now = db.rates[a.currency]; if (acc.term) acc.term = { ...acc.term, to: null, auto: false }; if (acc.bond) acc.bond = { ...acc.bond, to: null, auto: false }; if (acc.est) acc.est = { ...acc.est, loans: [] };
     later(to, d => {
       cats.forEach(c => { if (!d.categories.some(x => x.id === c.id)) d.categories.push({ ...c }); });
-      if (a.currency !== 'KRW' && !d.rates[a.currency]) { if (now) d.rates[a.currency] = now; hist.forEach(h => d.rateHistory.push({ ...h })); }
+      if (a.currency !== baseCur() && !d.rates[a.currency]) { if (now) d.rates[a.currency] = now; hist.forEach(h => d.rateHistory.push({ ...h })); }
       d.accounts.push({ ...acc, order: d.accounts.length }); rules.forEach(r => d.recurring.push({ ...r })); goals.forEach(g => (d.goals = d.goals || []).push({ ...g })); carry.forEach(t => d.txs.push({ ...t }));
       back.forEach(t => {
         const i = d.txs.findIndex(x => x.id === t.peer.tx); if (i < 0) { d.txs.push({ ...t }); return; }
@@ -405,13 +406,14 @@ const Store = (() => {
   const get = () => db;
 
   /* ===== 환율 ===== */
+  const baseCur = () => (db && db.settings.base) || 'KRW';
   function rate(code) {
-    if (code === 'KRW') return 1;
+    if (code === baseCur()) return 1;
     const r = db.rates[code];
     return (typeof r === 'number' && r > 0) ? r : 0;
   }
   function rateAt(code, date) {
-    if (code === 'KRW') return 1;
+    if (code === baseCur()) return 1;
     const hist = db.rateHistory.filter(h => h.code === code).sort((a, b) => a.date < b.date ? -1 : 1);
     if (!hist.length) return rate(code);
     let picked = null;
@@ -436,14 +438,28 @@ const Store = (() => {
   }
   function usedCurrencies() {
     const set = new Set(db.accounts.filter(a => !a.archived).map(a => a.currency));
-    set.delete('KRW');
+    set.delete(baseCur());
     return Array.from(set);
   }
+  // 장부 하나의 기본 화폐를 to로 바꾼다. r: to 1단위가 지금 화폐로 얼마인지(적어 둔 환율이 없을 때). 지난 기록은 그날 환율로, 예산과 총자산 목표는 지금 환율로 바꾼다
+  function rebase(d, to, r) {
+    const from = d.settings.base || 'KRW'; if (from === to) return; const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    const of = c => d.rateHistory.filter(h => h.code === c).sort(byDate), look = (H, day, or) => { let p = null; for (const h of H) if (h.date <= day) p = h; else break; return (p || H[0] || { rate: or }).rate; };
+    const H = of(to), now = d.rates[to] > 0 ? d.rates[to] : r; if (!(now > 0)) throw new Error($t('환율을 먼저 적어 주세요')); const memo = {}, R = day => memo[day] || (memo[day] = look(H, day, now));
+    const hist = [], codes = new Set(d.rateHistory.map(h => h.code)); codes.delete(to); codes.add(from);
+    codes.forEach(c => { const own = c === from ? [] : of(c), days = [...new Set([...own, ...H].map(h => h.date))].sort(); (days.length ? days : [U.today()]).forEach(day => hist.push({ date: day, code: c, rate: (c === from ? 1 : look(own, day, d.rates[c] || 0)) / R(day) })); });
+    d.rateHistory = hist.filter(h => h.rate > 0).sort(byDate); const rates = {}; Object.entries(d.rates).forEach(([c, v]) => { if (c === to || c === from) return; rates[c] = c[0] === '_' ? v : v / now; }); if (to === 'KRW') rates.KRW = 1; d.rates = { ...rates, [from]: 1 / now };
+    // 되돌릴 때 처음 환율 그대로 돌아오도록, 바꾸기 전 환율을 기록에 남겨 둔다
+    d.txs.forEach(t => { const old = t.rate || 1, was = t.was; t.rate = t.currency === to ? 1 : was && was.b === to ? was.r : old / R(t.date); t.was = { b: from, r: old }; t.krw = t.amount * t.rate; });
+    const cut = v => +(v / now).toFixed(6); d.settings.budgetTotal = cut(d.settings.budgetTotal || 0); Object.keys(d.budgets || {}).forEach(k => { d.budgets[k] = cut(d.budgets[k]); }); (d.goals || []).forEach(g => { if (g.src === 'total') { g.amount = cut(g.amount); g.base = cut(g.base || 0); } });
+    d.settings.base = to;
+  }
+  function setBase(to, r) { rebase(db, to, r); bookList().forEach(x => later(x.id, o => rebase(o, to, r))); replaceAll = true; save(true); }
 
   /* ===== 계좌 ===== */
   function addAccount(a) {
     const acc = {
-      id: U.uid('a'), name: '', bank: '', type: 'cash', currency: 'KRW',
+      id: U.uid('a'), name: '', bank: '', type: 'cash', currency: baseCur(),
       opening: 0, openingBasis: null, openingDate: U.today(), include: true,
       color: PALETTE[db.accounts.length % PALETTE.length], memo: '',
       order: db.accounts.length, archived: false, lastValued: null, ...a,
@@ -473,7 +489,7 @@ const Store = (() => {
   /* ===== 거래 ===== */
   function addTx(t) {
     const acc = account(t.accountId);
-    const cur = acc ? acc.currency : 'KRW';
+    const cur = acc ? acc.currency : baseCur();
     const tx = {
       id: U.uid('t'), date: U.today(), kind: 'expense', amount: 0,
       currency: cur, rate: rate(cur), accountId: null, toAccountId: null,
@@ -484,6 +500,7 @@ const Store = (() => {
   }
   function updateTx(id, patch) {
     const t = db.txs.find(x => x.id === id); if (!t) return;
+    if (t.was && ['rate', 'date', 'currency'].some(k => k in patch && patch[k] !== t[k])) delete t.was;
     Object.assign(t, patch);
     t.krw = t.amount * (t.rate || 1);
     touched.add(id); if (t.sid && STOCK.includes(t.kind)) regain(t.accountId); put();
@@ -629,7 +646,7 @@ const Store = (() => {
   function isFirstValue(id) { balanceBefore(id); return !!(_before[id] && _before[id].first); }
   const planned = (from, to) => { const d = U.today(); return db.txs.filter(t => t.date > d && (!from || t.date >= from) && (!to || t.date <= to)).length; };
 
-  // 원화 환산 총자산 (특정 시점 / 해당 시점 환율). 숨긴 계좌도 돈이 남아 있으면 포함한다
+  // 기본 화폐로 환산한 총자산 (특정 시점 / 해당 시점 환율). 숨긴 계좌도 돈이 남아 있으면 포함한다
   function totalKRWAt(date) {
     const st = balancesAt(date);
     let total = 0, byType = {}, byAcc = {};
@@ -678,7 +695,7 @@ const Store = (() => {
   }
   // 환급이 속한 달의 첫날 (한 달 시작일 설정을 따른다)
   const refDay = t => `${t.refMonth}-${U.pad(db.settings.monthStartDay || 1)}`;
-  // 기간 흐름 요약 (원화, 기록 시점 환율 기준).
+  // 기간 흐름 요약 (기본 화폐, 기록 시점 환율 기준).
   // 환급은 받은 날이 아니라 돈을 쓴 달의 지출에서 뺀다. 하루·일주일처럼 달보다 짧은 기간에는 refund:false로 빼 둔다
   function flow(from, to, opt = {}) {
     let income = 0, expense = 0, refund = 0;
@@ -858,7 +875,10 @@ const Store = (() => {
     if (d.books) { const { books: bk, ...first } = d, data = { ...bk.data }; if (backend !== 'idb') { importDb(data[bk.list[0].id]); return; } await replaceState(bk, data, bk.active); return first; }
     importDb(d); await flush();
   }
-  function importDb(d) { const keep = books && pickShared(db.settings); db = normalize(d); if (keep) Object.assign(db.settings, keep); replaceAll = true; save(true); }
+  function importDb(d) {
+    const keep = books && pickShared(db.settings), next = normalize(d), b0 = next.settings.base || 'KRW'; if (keep && (keep.base || 'KRW') !== b0) rebase(next, keep.base || 'KRW', 1 / (rate(b0) || 0));
+    db = next; if (keep) Object.assign(db.settings, keep); replaceAll = true; save(true);
+  }
   function importJSON(text) { importDb(parseBackup(text)); }
   // 이 장부만 비운다 (예시를 넣거나 지울 때)
   function clearBook() { const keep = pickShared(db.settings), wood = db.settings.wood; db = blank(); Object.assign(db.settings, keep, { wood, lastBackup: books ? keep.lastBackup : null }); replaceAll = true; save(true); }
@@ -867,7 +887,7 @@ const Store = (() => {
 
   return {
     load, save, flush, sync, get, onChange, onExternal, onSaveError, takeNotice, backend: () => backend,
-    rate, rateAt, setRate, ratesUpdatedAt, usedCurrencies,
+    rate, rateAt, setRate, setBase, ratesUpdatedAt, usedCurrencies,
     addAccount, account, updateAccount, removeAccount, startOf,
     addTx, updateTx, removeTx, tx, feeOf, setFee, category, refDay, isFirstValue, unsure, valuedOn, orderOf: ord, stamp: () => _stamp, stampUp: () => { _stamp++; },
     dueDates, rule, saveRule, removeRule, toggleRule, pendingRules, runRules, upcoming,

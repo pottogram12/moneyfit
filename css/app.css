@@ -68,18 +68,19 @@ svg{flex:none;display:block}img{display:block}
 .acts{margin-top:24px}.links{display:flex;flex-wrap:wrap;gap:0 22px;margin-top:12px}
 
 /* 달력 */
-.calsum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.calsum>b{font-size:min(1.75rem,7.6vw);line-height:1.3;letter-spacing:-.01em;white-space:nowrap}
+.calsum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.calbig{display:flex;align-items:baseline;gap:8px;white-space:nowrap}.calbig span{font-size:.9375rem;color:var(--dim)}.calbig b{font-size:min(1.625rem,7vw);line-height:1.3;letter-spacing:-.01em}
 .calsum .seg{flex:none}.calsum .seg button{min-height:38px;min-width:56px;padding:0 12px}
 .calsub{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:4px;font-size:.9375rem;color:var(--dim)}
 .sum{padding-bottom:16px}.cal{margin:22px -14px 0}
 .wk,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .wk{font-size:.875rem;color:var(--dim);text-align:center;padding-bottom:6px}.wk .h{color:var(--hol)}
 .days{gap:4px 2px}
-.day{min-height:60px;border-radius:14px;padding:7px 0 6px;display:flex;flex-direction:column;align-items:center;gap:3px}
-.day b{font-size:1.0625rem;line-height:1.5rem;font-weight:400}.day.sel b{font-weight:700}.day span{font-size:min(.875rem,calc((min(100vw,560px) - 66px) / 7 / var(--n,3)));line-height:1.125rem;white-space:nowrap;color:var(--dim)}
+.day{min-height:56px;border-radius:14px;padding:6px 0 6px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.day b{font-size:1.0625rem;line-height:1.5rem;font-weight:400}.day.sel b{font-weight:700}.day span{font-size:min(.6875rem,calc((min(100vw,560px) - 66px) / 7 / var(--n,3)));line-height:1rem;white-space:nowrap;color:var(--dim)}
 .day.h b{color:var(--hol)}.day.f b{color:var(--dim)}.day.h.f b{color:var(--hol)}
-.day.l3{background:var(--r1)}.day.l4{background:var(--r2)}.day.l4 span,.day.sel span{color:var(--ink)}
-.day.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+.day.l1{background:var(--c1)}.day.l2{background:var(--c2)}.day.l3{background:var(--c3)}.day.l4{background:var(--c4)}.day.l5{background:var(--c5)}.day.l6{background:var(--c6)}.day.l7{background:var(--c7)}.day.l8{background:var(--c8)}
+.day[class*=" l"]:not(.l0):not(.ln) span,.day.sel span{color:var(--ink)}.day.l7 b,.day.l7 span,.day.l8 b,.day.l8 span{color:#fff!important}.day.l5.h b,.day.l6.h b{color:var(--c5h)}.day.l7.h b,.day.l8.h b{color:#FFD9D4!important}
+.day.sel{box-shadow:inset 0 0 0 2px var(--ink)}.day.l7.sel,.day.l8.sel{box-shadow:inset 0 0 0 2px var(--ink),inset 0 0 0 4px #fff}
 .dayt{min-height:32px;padding-bottom:10px}.holi{font-size:.9375rem;font-weight:400;color:var(--hol);margin-left:6px}
 .daysum{flex:none;white-space:nowrap;font-size:.9375rem;color:var(--dim)}.daysum b{font-size:1.0625rem;color:var(--ink);margin-left:6px}
 
@@ -154,7 +155,7 @@ input:focus,select:focus{border-color:var(--ink);outline:0}
 .sheet.full .sh{display:none}.sheet.still .sp{animation:none}
 /* 기록 창에서 계좌를 고르는 칸. 여기서 고른 계좌에 맞춰 적는 방식이 바뀐다 */
 .amt .in input::placeholder{font-size:1.5rem;font-weight:400}
-select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;padding:0 34px 0 14px;border:0;border-radius:12px;background-color:var(--tint);background-position:right 12px center;font-size:1rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.whor{display:flex;margin-top:12px}.whob{min-width:0;flex:none;max-width:74%}.whor .whob{max-width:100%}.whob .me{display:block;font-size:.9375rem;font-weight:400;color:var(--dim);padding:0 0 6px;line-height:1.3}
+select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;padding:0 34px 0 14px;border:0;border-radius:12px;background-color:var(--tint);background-position:right 12px center;font-size:1rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.whor{display:flex;margin-top:12px}.whob{min-width:0;flex:0 1 auto;max-width:74%}.whob+*{flex-shrink:0}.whob+.hint{flex:0 1 auto}.whor .whob{max-width:100%}.whob .me{display:block;font-size:.9375rem;font-weight:400;color:var(--dim);padding:0 0 6px;line-height:1.3}
 .way{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--tint);font-size:.9375rem}.way div{display:flex;justify-content:space-between;gap:16px;line-height:1.75}.way dd{white-space:nowrap}.whor+.field{margin-top:18px!important}.recb #f_memobox.first{margin-top:0}
 #f_quick[hidden]+#f_feebox{border-top:0;padding-top:0}
 .htop{min-height:28px}.htop>span{display:inline-block;font-size:.9375rem;color:var(--dim)}.htop>span::first-letter{text-transform:uppercase}.htop .lnk{font-size:.9375rem;margin:-8px 0}
@@ -164,7 +165,7 @@ select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;p
 .amt .in{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--m2)}.amt input{border:0!important;padding:0!important;font-size:2.25rem!important;font-weight:700!important;min-height:56px;background:none;min-width:0}.amt .u{font-size:1.375rem;flex:none}
 .amt .hint{margin:0;text-align:right}.amt>.between:first-child{align-items:flex-end;padding-bottom:2px}.amt>.between:first-child>.hint,.amt>.between:first-child>.lnk{min-height:44px;display:inline-flex;align-items:center;justify-content:flex-end}
 #f_feebox{margin-top:14px;padding-top:8px;border-top:1px solid var(--line)}#f_feebox .sfx{flex:0 1 62%}#f_feebox input{min-height:46px;text-align:right;font-size:1.0625rem!important;font-weight:400!important;border:1.5px solid var(--m1)!important;padding:0 60px 0 12px!important}#f_feebox .u{font-size:1.0625rem;color:var(--ink)}#f_feebox .hint{margin-top:8px;text-align:left}
-.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.quick button{min-height:44px;border-radius:12px;background:var(--tint);font-size:1rem;text-align:center}
+.quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:12px}.quick button{min-height:44px;border-radius:12px;background:var(--tint);font-size:1rem;text-align:center}
 .recb{display:flex;flex-direction:column;padding-bottom:0;flex:1 1 auto}.rec .blk{padding-top:22px}.rec>.foot{margin:0}
 /* 자판이 올라와 화면이 낮아졌을 때: 금액, 자주 적는 이름, 저장 단추가 한 화면에 들어오게 */
 @media (max-height:560px){.rec .blk{padding-top:14px}.rec .amt{margin-top:2px}.rec .amt input{min-height:46px}.rec .quick,.rec .freq{margin-top:9px}.rec>.foot{padding:12px 24px calc(12px + var(--safe-b))}}
@@ -172,6 +173,8 @@ select.who{width:auto;max-width:100%;min-width:0;min-height:44px;flex:0 1 auto;p
 .cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cats button{min-height:86px;border:2px solid transparent;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:1rem;text-align:center;line-height:1.2;padding:8px 2px}.cats button.on{border-color:var(--ink);font-weight:700}
 #f_catbox{margin-top:22px}.btn.more{flex:.8 1 0;font-size:1rem;line-height:1.3;word-break:keep-all}
 .foot{position:sticky;bottom:0;background:linear-gradient(to top,#fff 82%,transparent);margin:auto -24px 0;padding:24px 24px calc(18px + var(--safe-b))}
+.quick button[data-x]{background:none;box-shadow:inset 0 0 0 1.5px var(--m1);font-size:min(.9375rem,4vw)}.quick button:disabled{color:var(--ph);box-shadow:inset 0 0 0 1.5px var(--line)}.quick button{white-space:nowrap;overflow:hidden}
+.fix .row{align-items:center}.fix .t{flex:1 1 auto;min-width:0;font-weight:700}.fix .t+.btn{flex:0 0 46%}
 .sheet:not(.full) .foot{position:static;background:none;margin:28px 0 0;padding:0}
 .sheet:not(.full) .foot.fix{position:sticky;bottom:calc(-24px - var(--safe-b));background:linear-gradient(to top,#fff 86%,transparent);margin:12px -24px calc(-24px - var(--safe-b));padding:22px 24px calc(20px + var(--safe-b))}
 

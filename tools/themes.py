@@ -28,7 +28,19 @@ def palette(h,c,deep):
     for a,b,n in (('ink','m1',7),('ink','m0',9),('ink','r4',5),('dim','bg',4.5),('dim','tint',4.5),('dim','m0',4.5),('in','tint',4.5),('on','top',7),('bt','b1',4.5)): assert contrast(p[a],p[b])>=n,(h,a,b,round(contrast(p[a],p[b]),2))
     assert contrast(p['in'],'#FFFFFF')>=6 and contrast(p['ph'],'#FFFFFF')>=4.2 and contrast(p['m2'],'#FFFFFF')>=2.6
     return p
+def lch(hexa):      # #rrggbb → OKLCH
+    r,g,b=[lin(x) for x in rgb(hexa)]; l=(.4122214708*r+.5363325363*g+.0514459929*b)**(1/3); m=(.2119034982*r+.6806995451*g+.1073969566*b)**(1/3); s=(.0883024619*r+.2817188376*g+.6299787005*b)**(1/3)
+    L=.2104542553*l+.7936177850*m-.0040720468*s; a=1.9779984951*l-2.4285922050*m+.4505937099*s; b=.0259040371*l+.7827717662*m-.8086757660*s; return L,math.hypot(a,b),math.degrees(math.atan2(b,a))%360
+# 달력의 색 8단계. 그 테마의 색상(hue)에서 밝기만 내려간다. 1~6은 짙은 글씨, 7~8은 흰 글씨
+STEP=((.962,.019),(.921,.042),(.875,.064),(.815,.083),(.745,.098),(.668,.104),(.485,.096),(.35,.076))
+def heat(k,m2,ink):
+    L,C,h=lch(m2); c=C/.098; cs=[ok(l,x*c,h) for l,x in STEP]; red=next(r for r in (ok(q/1000,min(.16,q/1000*.4),28) for q in range(400,200,-5)) if contrast(r,cs[5])>=4.5)
+    for i,x in enumerate(cs):
+        for t in ((ink,'#8A1410' if i<4 else red) if i<6 else ('#FFFFFF','#FFD9D4')): assert contrast(t,x)>=4.5,(k,i+1,t,round(contrast(t,x),2))
+        a,b=lch(x),lch(cs[i-1]) if i else (1,0,0); d=math.hypot(a[0]-b[0],a[1]*math.cos(math.radians(a[2]))-b[1]*math.cos(math.radians(b[2])),a[1]*math.sin(math.radians(a[2]))-b[1]*math.sin(math.radians(b[2]))); assert d>=.034,(k,i+1,'앞 단계와 너무 비슷함',round(d,3))
+    return f'[data-wood="{k}"]{{'+';'.join(f'--c{i+1}:{x}' for i,x in enumerate(cs))+f';--c5h:{red}}}'
 if __name__=='__main__':
+    import re
     bars=json.load(open(f'{D}/tools/photos.json')) if os.path.exists(f'{D}/tools/photos.json') else {}
     out=['/* 단색과 사진 테마. tools/themes.py가 만든다. 손으로 고치지 말 것 */']; js=[]
     for group,src in (('사진',PHOTO),('단색',SOLID)):
@@ -37,4 +49,6 @@ if __name__=='__main__':
             if k in bars: p['top']=bars[k]['bar']
             pic=f"--pic:url(../img/h-{pic_of(k)}.webp);--cover:url(../img/t-{pic_of(k)}.webp);--size:cover;--pos:50% 50%;--csize:cover"+(';--cpos:50% 0' if k=='p-xmas' else '') if group=='사진' else '--pic:none;--cover:none;--size:auto;--pos:0 0;--csize:auto'
             out.append(f'[data-wood="{k}"]{{'+';'.join(f'--{a}:{b}' for a,b in p.items())+f';--red:#A8201A;--hol:#8A1410;--btn:none;{pic}}}'); js.append([k,name,p['top'],group])
+    css=open(f'{D}/css/app.css').read(); wood=[(k,re.search(r'--m2:(#\w+)',v)[1]) for k,v in re.findall(r'\[data-wood="(\w+)"\]\{([^}]*)\}',css)]; assert len(wood)==5
+    out.append('/* 달력의 색 8단계, 모든 테마 */'); out+=[heat(k,m2,'#2E2118') for k,m2 in wood]+[heat(k,palette(h,c,deep)['m2'],palette(h,c,deep)['ink']) for src in (PHOTO,SOLID) for k,(name,h,c,deep) in src.items()]
     open(f'{D}/css/themes.css','w').write('\n'.join(out)+'\n'); print(json.dumps(js,ensure_ascii=False))

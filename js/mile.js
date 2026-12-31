@@ -3,14 +3,14 @@
    남과 견주거나 아껴 쓰라는 말은 하지 않는다. 내 기록에 있는 사실만 말하고, 견줄 달을 다 적지 않았으면 견주지 않는다 */
 const firstDay = () => S.txs.reduce((m, t) => (t.date < m ? t.date : m), U.today());
 const ownTx = t => !t.feeOf && !t.rid;                    // 손으로 적은 기록
-const sumWord = n => (hidden() ? '•••••' : U.korean(n) || U.won(n));
+const sumWord = n => (hidden() ? '•••••' : (U.base() === 'KRW' && U.korean(n)) || U.won(n));
 const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5, 7) - +a.slice(5, 7);
 const ymWord = d => $t`${d.slice(0, 4)}년 ${+d.slice(5, 7)}월`;
 
 /* ---------- 목표 ---------- */
 const goalAcc = g => (g.src === 'total' ? null : Store.account(g.src));
 const goalsOf = () => (S.goals || []).filter(g => g.src === 'total' || goalAcc(g));
-const goalF = (g, n) => (hidden() ? '•••••' : U.fx(n, (goalAcc(g) || { currency: 'KRW' }).currency));
+const goalF = (g, n) => (hidden() ? '•••••' : U.fx(n, (goalAcc(g) || { currency: U.base() }).currency));
 const nowTotal = () => { const b = Store.balances(); return U.sum(S.accounts.filter(a => a.include !== false).map(a => b[a.id].bal * (Store.rate(a.currency) || 0))); };
 const srcNow = src => (src === 'total' ? nowTotal() : (Store.balances()[src] || { bal: 0 }).bal);
 const goalNow = g => srcNow(g.src) - (g.base || 0);
@@ -50,7 +50,7 @@ function goalForm(id) {
     const q = s => box.querySelector(s), src = q('#g_src'), amt = q('#g_amt'), debt = () => (Store.account(src.value) || {}).type === 'debt';
     if (src0 !== 'total') src.value = src0;
     const paint = () => {
-      const a = Store.account(src.value), cur = a ? a.currency : 'KRW', d = debt(), now = srcNow(src.value);
+      const a = Store.account(src.value), cur = a ? a.currency : U.base(), d = debt(), now = srcNow(src.value);
       q('#g_unit').textContent = unitOf(cur); amt.inputMode = modeOf(cur); q('#g_amtl').textContent = d ? $t('갚을 금액') : $t('목표 금액'); q('#g_allbox').hidden = d;
       if (d && !amt.value && now < 0) amt.value = U.maskNumber(String(+(-now).toFixed(2)), true);
       q('#g_all').classList.toggle('on', all); q('#g_all').setAttribute('aria-checked', all); q('#g_allh').textContent = all ? $t`지금 ${hidden() ? '•••••' : U.fx(now, cur)}이 있어요` : $t('지금부터 모은 돈만 세요');
@@ -101,7 +101,7 @@ function marks() {
   for (let y = 1; ; y++) { const d = U.addMonths(first, y * 12); if (d > t) break; out.push({ d, k: 'year', s: $t`기록한 지 ${y}년` }); }
   const calm = U.addDays(first, 31); let top = -Infinity;
   Store.track().forEach(x => {
-    if (x.total > top) { if (x.date > calm) STEPS.filter(n => n > top && n <= x.total && x.total - x.opened >= n).slice(-1).forEach(n => out.push({ d: x.date, k: 'total', n, s: $t`총자산 ${sumWord(n)}` })); top = x.total; }
+    if (x.total > top) { if (x.date > calm) STEPS.map(n => n * U.scale()).filter(n => n > top && n <= x.total && x.total - x.opened >= n).slice(-1).forEach(n => out.push({ d: x.date, k: 'total', n, s: $t`총자산 ${sumWord(n)}` })); top = x.total; }
   });
   goalsOf().filter(g => g.done).forEach(g => out.push({ d: g.done, k: 'goal', s: $t`‘${g.name}’ 목표 이룸` , name: g.name }));
   return (markList = out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)));
@@ -112,12 +112,12 @@ function monthSay(r, was) {
   const t = U.today(), live = r.from <= t && t < r.to, to = live ? t : r.to, f = Store.flow(r.from, to), own = S.txs.filter(x => ownTx(x) && x.date >= r.from && x.date <= to), at = k => marks().filter(m => m.k === k && m.d >= r.from && m.d <= to).pop();
   if (!own.length) return { k: 'none', s: $t('적은 기록이 없어요.') };
   const goal = at('goal'), step = at('total'), can = []; if (goal) return { k: 'goal', s: $t`‘${esc(goal.name)}’ 목표를 이뤘어요.` }; if (step) return { k: 'total', s: $t`총자산이 처음으로 ${sumWord(step.n)}을 넘었어요.` };
-  const b = backThen('month', r, to, -1), y = backThen('month', r, to, -12), kept = wellKept(r.from, to) && U.daysBetween(r.from, to) >= 4, w = n => won(Math.round(n / 1000) * 1000), F = x => Store.flow(x.from, x.to);
+  const b = backThen('month', r, to, -1), y = backThen('month', r, to, -12), kept = wellKept(r.from, to) && U.daysBetween(r.from, to) >= 4, K = U.scale(), w = n => (K === 1 ? won(Math.round(n / 1000) * 1000) : won(Math.round(n)).replace(/\.00$/, '')), F = x => Store.flow(x.from, x.to);
   if (kept && wellKept(b.from, b.to)) {
-    const p = F(b), d = f.expense - p.expense, name = live ? $t('지난달 이맘때') : periodRange('month', b.from).label; if (p.expense > 0 && Math.abs(d) >= Math.max(3e4, p.expense * .1)) can.push({ k: 'all', s: more(d, name, w(Math.abs(d))) });
-    const cs = S.categories.filter(c => c.type === 'expense').map(c => ({ c, d: (f.byCat[c.id] || 0) - (p.byCat[c.id] || 0), was: p.byCat[c.id] || 0 })).filter(x => Math.abs(x.d) >= Math.max(3e4, x.was * .3)).sort((x, z) => Math.abs(z.d) - Math.abs(x.d))[0]; if (cs) can.push({ k: 'cat', s: moreCat(cs.d, name, esc(catName(cs.c)), w(Math.abs(cs.d))) });
+    const p = F(b), d = f.expense - p.expense, name = live ? $t('지난달 이맘때') : periodRange('month', b.from).label; if (p.expense > 0 && Math.abs(d) >= Math.max(3e4 * K, p.expense * .1)) can.push({ k: 'all', s: more(d, name, w(Math.abs(d))) });
+    const cs = S.categories.filter(c => c.type === 'expense').map(c => ({ c, d: (f.byCat[c.id] || 0) - (p.byCat[c.id] || 0), was: p.byCat[c.id] || 0 })).filter(x => Math.abs(x.d) >= Math.max(3e4 * K, x.was * .3)).sort((x, z) => Math.abs(z.d) - Math.abs(x.d))[0]; if (cs) can.push({ k: 'cat', s: moreCat(cs.d, name, esc(catName(cs.c)), w(Math.abs(cs.d))) });
   }
-  if (kept && wellKept(y.from, y.to)) { const p = F(y), d = f.expense - p.expense; if (p.expense > 0 && Math.abs(d) >= Math.max(3e4, p.expense * .1)) can.push({ k: 'year', s: more(d, live ? $t('작년 이맘때') : $t('작년 같은 달'), w(Math.abs(d))) }); }
+  if (kept && wellKept(y.from, y.to)) { const p = F(y), d = f.expense - p.expense; if (p.expense > 0 && Math.abs(d) >= Math.max(3e4 * K, p.expense * .1)) can.push({ k: 'year', s: more(d, live ? $t('작년 이맘때') : $t('작년 같은 달'), w(Math.abs(d))) }); }
   if (!live && f.income > 0 && f.net / f.income >= .05) can.push({ k: 'save', s: $t`수입의 ${Math.round(f.net / f.income * 100)}%를 남겼어요.` });
   const top = S.categories.filter(c => c.type === 'expense' && f.byCat[c.id] > 0).sort((a, z) => f.byCat[z.id] - f.byCat[a.id])[0]; can.push({ k: 'count', s: top ? $t`${U.comma(own.length)}건을 적었고, ${esc(catName(top))}에 가장 많이 썼어요.` : $t`${U.comma(own.length)}건을 적었어요.` });
   return can.find(x => x.k !== was) || can[0];
