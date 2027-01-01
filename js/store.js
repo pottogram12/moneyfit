@@ -54,6 +54,8 @@ const DEFAULT_SETTINGS = {
   hideAmounts: false,
   budgetTotal: 0,
   base: 'KRW',            // 기본 화폐. 바꿀 때는 setBase를 쓴다 (환율과 지난 기록도 함께 바뀐다)
+  budView: 'left',        // 카테고리별 예산에서 left 남은 금액, used 지출한 금액
+  begun: false,           // 첫 화면의 '시작하기'를 눌렀는지
   favs: [],               // 즐겨찾기한 기록 이름 [{k: 종류, n: 메모}]. 고칠 때는 새 배열로 바꾼다
   reminderDays: 14,       // 평가 갱신 알림 기준
   backupDays: 14,         // 백업 알림 기준 (0 = 끔)

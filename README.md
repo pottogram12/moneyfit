@@ -95,6 +95,7 @@ python3 tests/fixes.py .                 # 2.3.3에서 고친 8가지 (playwrigh
 python3 tests/ways.py .                  # 계좌 종류마다 적는 방식, 카테고리와 예산 (playwright 필요)
 python3 tests/mile.py .                  # 이정표, 계좌 칸의 안내, 자판 (playwright 필요)
 python3 tests/base.py .                  # 달력 색 8단계, 지우기, 테마 저장, 뒤로 가기, 기본 화폐 (playwright 필요)
+python3 tests/begin.py .                 # 둘러보고 통장 등록, 은행 고르기, 예산 보기 바꾸기, 새 테마, 그림 (playwright 필요)
 python3 tests/more.py .                  # 2.4.3에서 더한 화면 (playwright 필요)
 python3 tests/lang.py .                  # 언어마다 모든 화면을 열어 남은 한글과 넘침 찾기 (playwright 필요)
 node tools/lang.js                       # 언어 표에 빠진 글 찾기 (acorn, acorn-walk 필요)

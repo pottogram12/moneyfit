@@ -270,8 +270,18 @@ const Quick = (() => {
   // 문자에 적힌 카드·은행과 이름이 맞는 계좌. 승인 문자는 카드 계좌를, 입출금 문자는 통장을 먼저 본다
   function account(r, accts) {
     if (!r || !r.who) return null;
-    const hit = accts.filter(a => { const n = norm(a.name); return r.who.some(w => n.includes(norm(w))); }); if (!hit.length) return null;
-    return (hit.find(a => (r.foreign && !r.amount ? a.currency === r.foreign.cur : a.currency === 'KRW')) || hit[0]).id;
+    const has = s => { const n = norm(s || ''); return r.who.some(w => n.includes(norm(w))); }, cur = a => (r.foreign && !r.amount ? a.currency === r.foreign.cur : a.currency === 'KRW');
+    const hit = accts.filter(a => has(a.name)); if (hit.length) return (hit.find(cur) || hit[0]).id;
+    // 이름에 없으면 계좌를 만들 때 고른 은행으로. 같은 은행 계좌가 둘 이상이면 고르지 않고 묻는다
+    const by = accts.filter(a => cur(a) && has(a.bank) && !/증권|생명|화재|해상|보험|라이프/.test(a.bank)); return by.length === 1 ? by[0].id : null;
   }
   return { names, learn, guess, read, table, sniff, cells, any, looks, account, role, bankIn, norm, loose };
 })();
+/* 계좌를 만들 때 고르는 은행·증권사·카드사. 나라 밖 말로는 바꾸지 않는 이름이라 여기에 둔다 */
+const PLACES = {
+  bank: ['KB국민', '신한', '우리', '하나', 'NH농협', 'IBK기업', '카카오뱅크', '토스뱅크', '케이뱅크', 'SC제일', '새마을금고', '신협', '우체국', '수협', 'iM뱅크', '부산은행', '경남은행', '광주은행', '전북은행', '제주은행', 'KDB산업', '씨티'],
+  sec: ['토스증권', '키움증권', '미래에셋증권', '한국투자증권', '삼성증권', 'NH투자증권', 'KB증권', '신한투자증권', '카카오페이증권', '하나증권', '대신증권', '메리츠증권', '한화투자증권', '유안타증권', 'LS증권', 'DB증권', 'iM증권', '교보증권', '신영증권', '유진투자증권', 'SK증권', '우리투자증권'],
+  card: ['신한카드', '삼성카드', '현대카드', 'KB국민카드', '롯데카드', '하나카드', '우리카드', 'NH농협카드', 'BC카드', 'IBK기업카드'],
+  ins: ['삼성생명', '한화생명', '교보생명', '신한라이프', '삼성화재', '현대해상', 'DB손해보험', 'KB손해보험'],
+  pay: ['네이버페이', '카카오페이', '토스', '페이코', '쿠팡페이', '삼성페이', '티머니', '컬쳐랜드', '지역화폐'],
+};

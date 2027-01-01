@@ -30,7 +30,7 @@ const feePayer = (from, to) => (from && to && isInvest(from) && !isInvest(to) ? 
 const NO_TO = $t('<option value="">옮길 다른 계좌가 없어요</option>');
 function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
-  if (!t && !open.length) { accountForm(null, true); return; }
+  if (!t && !open.length) { needAccount(true); return; }
   if (!t && opt.asset) opt = { ...opt, accountId: opt.asset, way: opt.kind === 'income' ? 'ain' : 'aout' };
   let recent, uses, past;             // 최근에 적은 순서, 카테고리마다 적은 횟수, 이름으로 카테고리를 고를 때 쓰는 표
   const load = () => {
@@ -368,16 +368,24 @@ function moreAccounts() {
     box.querySelector('[data-x="no"]').onclick = () => { home('cal'); toast($t`통장 ${S.accounts.length}개를 등록했어요`); };
   });
 }
+// 통장이 하나도 없을 때 기록이나 목표를 누르면: 바로 등록 창을 띄우지 않고 왜 필요한지 먼저 말한다
+function needAccount(chain) {
+  openSheet($t('통장이 필요해요'), $t`<p class="dim" style="margin:2px 0 18px">어느 통장의 돈인지 알아야 잔액이 맞아요. 이름과 지금 들어 있는 금액만 적으면 돼요.</p><div class="foot"><button class="btn cta wood" data-x="go">통장 등록</button><button class="btn line" data-x="no">더 둘러보기</button></div>`, box => {
+    box.querySelector('[data-x="go"]').onclick = () => { closeSheet(); accountForm(null, chain); }; box.querySelector('[data-x="no"]').onclick = () => closeSheet();
+  });
+}
+// 이름을 비워 두면 은행 이름으로. 같은 이름이 있으면 뒤에 번호를 붙인다
+const freeName = n => { const has = x => S.accounts.some(a => a.name === x); let i = 2, x = n; while (has(x)) x = `${n} ${i++}`; return x; };
 function accountForm(id, chain = !id && !S.accounts.length) {
   const a = id ? Store.account(id) : null, st = a && Store.balances()[id], used = a && S.txs.some(t => t.accountId === id || t.toAccountId === id), debt0 = a && a.type === 'debt', openShown = a ? (debt0 ? -a.opening || 0 : a.opening) : 0;
-  let type = a ? a.type : 'cash', include = a ? a.include !== false : true;
-  openSheet(a ? $t('계좌 고치기') : S.accounts.length ? $t('계좌 추가') : $t('통장부터 등록할게요'), $t`
-    <div class="field" style="margin-top:8px"><div class="lab">종류</div><div class="chips" id="a_types">${Object.entries(ACCT_TYPES).map(([k, x]) => `<button class="chip" data-t="${k}">${Icon.svg(Icon.ACCT[k], 20)}${x.name}</button>`).join('')}</div></div>
-    <div class="field"><label for="a_name">이름</label><input id="a_name" autocomplete="off" placeholder="생활비 통장" value="${a ? esc(a.name) : ''}"></div>
+  let type = a ? a.type : 'cash', include = a ? a.include !== false : true, bank = a ? a.bank || '' : ''; const listed = $t.code === 'ko';       // 은행 목록은 한국 것이라 다른 언어에서는 직접 적는다
+  openSheet(a ? $t('계좌 고치기') : S.accounts.length ? $t('계좌 추가') : $t('통장 등록'), $t`
+    <div class="field" style="margin-top:8px"><div class="lab">종류</div><div class="chips" id="a_types">${Object.entries(ACCT_TYPES).map(([k, x]) => `<button class="chip" data-t="${k}">${Icon.pic(Icon.ACCT[k], 22)}${x.name}</button>`).join('')}</div></div>
+    <div class="field" id="a_bankbox"><label for="a_bank" id="a_bankl"></label>${listed ? '<button class="sel" id="a_bank" aria-haspopup="dialog"></button>' : `<input id="a_bank" autocomplete="off" maxlength="30" value="${esc(bank)}">`}</div>
+    <div class="field"><label for="a_name">이름</label><input id="a_name" autocomplete="off" value="${a ? esc(a.name) : ''}"></div>
     <div class="field"><label for="a_bal" id="a_ball"></label><div class="sfx"><input id="a_bal" class="num" autocomplete="off" placeholder="0" value="${a ? U.maskNumber(String(openShown), true, true) : ''}"><span class="u" id="a_u1"></span></div><p class="hint" id="a_balh"></p></div>
     <div class="field" id="a_basisbox"><label for="a_basis" id="a_basisl"></label><div class="sfx"><input id="a_basis" class="num" inputmode="decimal" autocomplete="off" placeholder="비워 두면 위 금액과 같아요" value="${a && a.openingBasis != null ? U.maskNumber(String(a.openingBasis), true) : ''}"><span class="u" id="a_u2"></span></div><p class="hint">적어 두면 얼마나 오르내렸는지 알려드려요.</p></div>
-    <details class="more" ${a ? 'open' : ''}><summary>은행, 통화, 날짜 정하기</summary>
-      <div class="field"><label for="a_bank">은행·기관</label><input id="a_bank" autocomplete="off" placeholder="카카오뱅크" value="${a ? esc(a.bank) : ''}"></div>
+    <details class="more" ${a ? 'open' : ''}><summary>통화, 날짜 정하기</summary>
       <div class="field"><label for="a_cur">통화</label><select id="a_cur" ${used ? 'disabled' : ''}>${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${(a ? a.currency : U.base()) === k ? 'selected' : ''}>${v.name} (${k})</option>`).join('')}</select>${used ? $t('<p class="hint">기록이 있는 계좌는 통화를 바꿀 수 없어요.</p>') : ''}</div>
       <div class="field"><label for="a_since">언제부터 있던 돈인가요?</label><input type="date" id="a_since" value="${a ? a.openingDate || U.today() : U.today()}"><p class="hint">이 날짜부터 총자산에 더해져요. 그 전의 총자산은 바뀌지 않아요.</p></div>
       <div class="set"><span class="t">총자산에 더하기<small>끄면 목록에만 보여요</small></span><button class="toggle" id="a_inc" role="switch" aria-label="총자산에 더하기"></button></div></details>
@@ -386,19 +394,21 @@ function accountForm(id, chain = !id && !S.accounts.length) {
     const q = s => box.querySelector(s), cur = q('#a_cur');
     const paint = () => {
       U.$$('#a_types .chip', box).forEach(b => { b.classList.toggle('on', b.dataset.t === type); b.setAttribute('aria-pressed', b.dataset.t === type); });
-      q('#a_basisbox').hidden = !isInvest({ type }); q('#a_basisl').textContent = kindOf({ type }).basis || ''; q('#a_name').placeholder = { cash: $t('생활비 통장'), save: $t('정기예금, 주택청약'), invest: $t('국내 주식'), bond: $t('국채 10년'), estate: $t('우리 집, 전세 보증금'), pension: $t('연금저축'), other: $t('자동차, 금'), debt: $t('신용카드, 전세 대출'), point: $t('네이버페이') }[type]; q('#a_u1').textContent = q('#a_u2').textContent = unitOf(cur.value);
+      q('#a_bankbox').hidden = !PLACE_OF[type]; q('#a_bankl').textContent = listed && PLACE_OF[type] ? placeWord(type) : $t('은행·기관'); if (listed) { q('#a_bank').innerHTML = `<span class="ellip ${bank ? '' : 'none'}">${bank ? esc(bank) : $t('고르기')}</span>${Icon.svg('next', 20, 2)}`; }
+      q('#a_basisbox').hidden = !isInvest({ type }); q('#a_basisl').textContent = kindOf({ type }).basis || ''; q('#a_name').placeholder = eg({ cash: $t('생활비 통장'), save: $t('정기예금, 주택청약'), invest: $t('국내 주식'), bond: $t('국채 10년'), estate: $t('우리 집, 전세 보증금'), pension: $t('연금저축'), other: $t('자동차, 금'), debt: $t('신용카드, 전세 대출'), point: $t('네이버페이') }[type]); q('#a_u1').textContent = q('#a_u2').textContent = unitOf(cur.value);
       q('#a_bal').inputMode = a ? 'text' : modeOf(cur.value);
       q('#a_ball').textContent = type === 'debt' ? (a ? $t('처음 등록한 갚을 금액') : $t('지금 갚아야 할 금액')) : isInvest({ type }) ? (a ? $t('처음 등록한 금액') : $t('지금 얼마인가요?')) : a ? $t('처음 등록한 잔액') : $t('지금 들어 있는 돈');
       q('#a_balh').textContent = a ? $t`지금 금액은 ${U.fx(type === 'debt' ? -st.bal || 0 : st.bal, a.currency)}이에요. 처음 금액을 고치면 지금 금액도 함께 바뀌어요.` : type === 'debt' ? $t('빼기 표시 없이 금액만 적어 주세요. 총자산에서 저절로 빠져요.') : $t('모르면 비워 두고 나중에 고쳐도 돼요.');
       q('#a_inc').classList.toggle('on', include); q('#a_inc').setAttribute('aria-checked', include);
     };
     q('#a_types').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { type = b.dataset.t; paint(); } };
+    if (listed) q('#a_bank').onclick = () => bankSheet(type, bank, v => { bank = v; paint(); }); else q('#a_bank').oninput = e => { bank = e.target.value.trim(); };
     q('#a_inc').onclick = () => { include = !include; paint(); }; cur.onchange = paint;
     bindAmount(q('#a_bal'), { minus: () => !!a || type !== 'debt' }); bindAmount(q('#a_basis'));
     q('[data-x="save"]').onclick = () => {
-      const name = q('#a_name').value.trim() || (a ? '' : ACCT_TYPES[type].name.split('·')[0]); if (!name) { toast($t('이름을 적어 주세요')); q('#a_name').focus(); return; }
+      const name = q('#a_name').value.trim() || (a ? '' : freeName((PLACE_OF[type] && bank) || ACCT_TYPES[type].name.split('·')[0])); if (!name) { toast($t('이름을 적어 주세요')); q('#a_name').focus(); return; }
       const v = U.unmask(q('#a_bal').value), b = q('#a_basis').value.trim();
-      const p = { name, bank: q('#a_bank').value.trim(), type, currency: cur.value, include, openingDate: q('#a_since').value || U.today(), opening: type === 'debt' ? -(a ? v : Math.abs(v)) || 0 : v, openingBasis: isInvest({ type }) && b ? U.unmask(b) : null };
+      const p = { name, bank: PLACE_OF[type] ? bank : '', type, currency: cur.value, include, openingDate: q('#a_since').value || U.today(), opening: type === 'debt' ? -(a ? v : Math.abs(v)) || 0 : v, openingBasis: isInvest({ type }) && b ? U.unmask(b) : null };
       if (a && hasLots(a) && !kindOf({ type }).lots) { toast($t('종목이 있는 계좌는 주식·펀드나 연금으로만 바꿀 수 있어요')); return; }
       if (a && a.term && type !== 'save') p.term = null; if (a && a.bond && type !== 'bond') p.bond = null; if (a && a.est && type !== 'estate') p.est = null;
       const made = a ? null : Store.addAccount(p); if (a) Store.updateAccount(a.id, p);
@@ -409,6 +419,18 @@ function accountForm(id, chain = !id && !S.accounts.length) {
     };
     if (a) q('[data-x="del"]').onclick = () => removeAccountSheet(id); if (a && multi()) q('[data-x="mv"]').onclick = () => moveAccountSheet(id);
     paint();
+  });
+}
+/* 은행 고르기. 계좌 종류에 맞는 곳을 먼저 보여준다. 로고는 쓰지 않는다 */
+const PLACE_OF = { cash: ['bank', 'sec', 'pay'], save: ['bank', 'sec'], invest: ['sec', 'bank'], bond: ['sec', 'bank'], pension: ['sec', 'bank', 'ins'], debt: ['card', 'bank', 'ins'], point: ['pay', 'card', 'bank'] };
+const placeWord = type => ({ bank: $t('은행'), sec: $t('증권사'), card: $t('카드사'), pay: $t('페이') }[(PLACE_OF[type] || ['bank'])[0]]);
+function bankSheet(type, now, pick) {
+  const names = { bank: $t('은행'), sec: $t('증권사'), card: $t('카드사'), ins: $t('보험사'), pay: $t('페이') }, all = Object.values(PLACES).flat(), own = now && !all.includes(now) ? now : '';
+  openSheet($t`${placeWord(type)} 고르기`, $t`${PLACE_OF[type].map((g, i) => `<div class="lab" style="margin-top:${i ? 28 : 8}px">${names[g]}</div><div class="places">${PLACES[g].map(n => `<button data-n="${n}" class="${n === now ? 'on' : ''}" aria-pressed="${n === now}">${n.replace(/(증권|카드)$/, '<wbr>$1')}</button>`).join('')}</div>`).join('')}
+    <div class="field"><label for="bk_own">목록에 없으면 직접 적어 주세요</label><div class="row"><input id="bk_own" autocomplete="off" maxlength="20" value="${esc(own)}"><button class="btn line" data-x="own" style="flex:0 0 auto;padding:0 20px">넣기</button></div></div>
+    ${now ? $t('<button class="lnk mid" data-x="none">고르지 않기</button>') : ''}`, box => {
+    const done = v => { closeSheet(); pick(v); }; box.onclick = e => { const b = e.target.closest('[data-n]'); if (b) done(b.dataset.n); };
+    box.querySelector('[data-x="own"]').onclick = () => done(box.querySelector('#bk_own').value.trim()); const none = box.querySelector('[data-x="none"]'); if (none) none.onclick = () => done('');
   });
 }
 /* 계좌 정리: 기록을 지키는 '숨기기'를 먼저 권하고, 삭제는 무엇이 사라지는지 알려준 뒤에만 */
@@ -741,8 +763,8 @@ const sameCats = () => { const mine = new Set(S.categories.map(c => c.id)); retu
 function categoryForm(id, type, then) {
   const c = id ? Store.category(id) : null, count = c ? S.txs.filter(t => t.categoryId === id).length : 0; let ic = c ? Icon.cat(c) : 'tag', picked = !!c;
   const near = multi() ? sameCats() : []; let share = near.length > 0;
-  const tile = k => `<button data-k="${k}" aria-label="${$t(Icon.NAMES[k] || k)}">${Icon.svg(k, 26)}</button>`;
-  openSheet(c ? $t('카테고리 고치기') : $t`${type === 'income' ? $t('수입') : $t('지출')} 카테고리 추가`, $t`<div class="field" style="margin-top:8px"><label for="c_name">이름</label><input id="c_name" autocomplete="off" placeholder="편의점" value="${c ? esc(catName(c)) : ''}"></div>
+  const tile = k => `<button data-k="${k}" aria-label="${$t(Icon.NAMES[k] || k)}">${Icon.pic(k, 30)}</button>`;
+  openSheet(c ? $t('카테고리 고치기') : $t`${type === 'income' ? $t('수입') : $t('지출')} 카테고리 추가`, $t`<div class="field" style="margin-top:8px"><label for="c_name">이름</label><input id="c_name" autocomplete="off" placeholder="${eg($t('편의점'))}" value="${c ? esc(catName(c)) : ''}"></div>
     ${near.length ? $t`<div class="set" style="margin-top:14px"><span class="t">다른 장부도 함께 바꾸기<small>${near.map(b => esc(b.name)).join(', ')}</small></span><button class="toggle on" id="c_share" role="switch" aria-checked="true" aria-label="다른 장부도 함께 바꾸기"></button></div>` : ''}
     <div class="field" id="c_sug"></div>
     <div class="field" id="c_ic">${Object.entries(Icon.GROUPS).map(([g, list]) => `<h3 class="dayh"><span>${$t(g)}</span></h3><div class="icons">${list.map(x => tile(x[0])).join('')}</div>`).join('')}</div>
@@ -797,7 +819,7 @@ function ruleForm(id) {
   const r = id ? Store.rule(id) : null, t = U.today(), open = S.accounts.filter(a => !a.archived); let kind = r ? r.kind : 'expense', freq = r ? r.freq : 'month';
   const opts = (list, v) => list.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${n}</option>`).join(''), days = Array.from({ length: 31 }, (_, i) => [i + 1, i === 30 ? $t('마지막 날') : $t`${i + 1}일`]), tabs = (id2, list) => `<div class="seg soft" role="group" id="${id2}">${list.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('')}</div>`;
   openSheet(r ? $t('고정 기록 고치기') : $t('고정 기록 추가'), $t`${tabs('q_kind', [['expense', $t('지출')], ['income', $t('수입')], ['transfer', $t('이체')]])}
-    <div class="field"><label for="q_name">이름</label><input id="q_name" autocomplete="off" placeholder="월세" value="${r ? esc(r.name) : ''}"></div>
+    <div class="field"><label for="q_name">이름</label><input id="q_name" autocomplete="off" placeholder="${eg($t('월세'))}" value="${r ? esc(r.name) : ''}"></div>
     <div class="field"><label for="q_amt">금액</label><div class="sfx"><input id="q_amt" class="num" autocomplete="off" value="${r ? U.maskNumber(String(r.amount), true) : ''}"><span class="u" id="q_unit"></span></div></div>
     <div class="field"><div class="lab">날짜</div>${tabs('q_freq', Object.entries(FREQ))}<div class="row" style="margin-top:8px"><select id="q_month" aria-label="달">${opts(Array.from({ length: 12 }, (_, i) => [i + 1, $t`${i + 1}월`]), r ? r.month : +t.slice(5, 7))}</select><select id="q_day" aria-label="날">${opts(days, r ? r.day : +t.slice(8))}</select><select id="q_wd" aria-label="요일">${opts(U.WD.map((w, i) => [i, $t`${w}요일`]), r ? r.weekday : U.parse(t).getDay())}</select></div><p class="hint" id="q_hint"></p></div>
     <div class="field" id="q_catbox"><label for="q_cat">카테고리</label><select id="q_cat"></select></div>
@@ -1015,7 +1037,7 @@ function doExport(from, to, fmt) {
 function loadSample() {
   Store.clearBook(); S = Store.get(); const want = S.settings.base; S.settings.base = 'KRW'; U.setBase('KRW');      // 예시는 원으로 만든 뒤 기본 화폐로 바꾼다
   const A = o => Store.addAccount({ openingDate: U.addDays(U.today(), -200), ...o }).id, t = U.today(); let seed = 11; const R = n => { seed = seed * 16807 % 2147483647; return seed % n; };
-  const live = A({ name: $t('생활비 통장'), bank: $t('카카오뱅크'), type: 'cash', opening: 640000 }), pay = A({ name: $t('급여 통장'), bank: $t('국민은행'), type: 'cash', opening: 1250000 }), save = A({ name: $t('비상금 적금'), bank: $t('농협'), type: 'save', opening: 2200000 }), stock = A({ name: $t('해외 주식'), bank: $t('토스증권'), type: 'invest', currency: 'USD', opening: 5800, openingBasis: 5800 }), card = A({ name: $t('카드 대금'), bank: $t('현대카드'), type: 'debt', opening: -130000 });
+  const live = A({ name: $t('생활비 통장'), bank: $t('카카오뱅크'), type: 'cash', opening: 640000 }), pay = A({ name: $t('급여 통장'), bank: $t('KB국민'), type: 'cash', opening: 1250000 }), save = A({ name: $t('비상금 적금'), bank: $t('NH농협'), type: 'save', opening: 2200000 }), stock = A({ name: $t('해외 주식'), bank: $t('토스증권'), type: 'invest', currency: 'USD', opening: 5800, openingBasis: 5800 }), card = A({ name: $t('카드 대금'), bank: $t('현대카드'), type: 'debt', opening: -130000 });
   A({ name: $t('정기예금'), bank: $t('신한은행'), type: 'save', opening: 10000000, term: { mode: 'deposit', start: U.addMonths(U.addDays(t, 24), -12), end: U.addDays(t, 24), rate: 3.1, comp: 'simple', tax: 15.4, monthly: 0, to: pay, auto: false } }); A({ name: $t('국채 3년'), bank: $t('미래에셋증권'), type: 'bond', opening: 3000000, openingBasis: 2940000, openingDate: U.addDays(t, -9), bond: { face: 3000000, rate: 3.25, every: 6, end: U.addMonths(U.addDays(t, 58), 24), tax: 15.4, to: pay, auto: false, paid: U.addDays(t, -1) } }); A({ name: $t('전세 보증금'), type: 'estate', opening: 50000000, est: { kind: 'deposit', end: U.addDays(t, 412), loans: [] } });
   const kr = A({ name: $t('국내 주식'), bank: $t('가나증권'), type: 'invest', opening: 8000000, openingBasis: 8000000 }), sk = [[$t('가나전자'), 40, 71200], [$t('다라바이오'), 12, 118000], [$t('마바식품'), 25, 53400]].map(([n, q, p], i) => { const k = Store.addStock(kr, n); Store.addTx({ kind: 'buy', accountId: kr, sid: k, qty: q, price: p, fee: 350, amount: q * p + 350, date: U.addDays(t, -150 + i * 20) }); return k; });
   Store.addTx({ kind: 'sell', accountId: kr, sid: sk[2], qty: 10, price: 58900, fee: 1400, amount: 0, date: U.addDays(t, -40) }); Store.addTx({ kind: 'income', accountId: kr, sid: sk[0], amount: 21600, categoryId: 'i_interest', memo: $t('가나전자 배당'), date: U.addDays(t, -33) }); Store.addTx({ kind: 'price', accountId: kr, prices: { [sk[0]]: 78500, [sk[1]]: 109500, [sk[2]]: 60200 }, amount: 0, date: U.addDays(t, -3) });
@@ -1049,11 +1071,11 @@ PAGES.hello = () => {
 const langChips = () => Object.entries($t.list).map(([k, n]) => `<button class="chip ${k === $t.code ? 'on' : ''}" data-act="lang" data-v="${k}" lang="${k}" aria-pressed="${k === $t.code}">${n}</button>`).join('');
 PAGES.start = () => $t`<div class="top wood hello"><img src="icons/icon-192.png" width="76" height="76" alt=""></div>
     <div class="blk panel hi"><div class="chips langs" role="group" aria-label="Language">${langChips()}</div><h1>내 돈이 얼마나 있고<br>얼마를 써도 되는지</h1><p>쓴 돈을 적으면 잔액과 예산, 총자산이 저절로 맞춰져요. 기록은 이 휴대폰에만 저장돼요.</p>${inSafari() ? $t('<p class="note" style="margin-top:12px">시작하기 전에 공유 버튼을 눌러 <b>홈 화면에 추가</b>해 주세요. 사파리에서만 쓰면 오래 안 열었을 때 기록이 지워질 수 있어요.</p>') : ''}
-      <div class="push"><button class="btn cta wood" data-act="begin">통장 등록하고 시작</button><button class="btn line" style="width:100%;margin-top:10px" data-act="page" data-v="backup">백업 불러오기</button><button class="lnk mid" data-act="sample">예시로 둘러보기</button></div></div>`;
+      <div class="push"><button class="btn cta wood" data-act="begin">시작하기</button><button class="btn line" style="width:100%;margin-top:10px" data-act="sample">예시로 둘러보기</button><button class="lnk mid" data-act="page" data-v="backup">백업 불러오기</button></div></div>`;
 
 Object.assign(ACTIONS, {
   lang: el => setLang(el.dataset.v),
-  begin: () => { home('cal'); accountForm(null, true); }, enter: () => home('cal'), enterAdd: () => { home('cal'); txForm({ kind: 'expense' }); },
+  begin: () => { S.settings.begun = true; Store.save(true); home('cal'); }, enter: () => home('cal'), enterAdd: () => { home('cal'); txForm({ kind: 'expense' }); },
   acctEdit: el => accountForm(el.dataset.id), value: el => valuationForm(el.dataset.id), adjust: el => valuationForm(el.dataset.id, null, 'adjust'), sell: el => sellForm(el.dataset.id), term: el => termForm(el.dataset.id), mature: el => matureForm(el.dataset.id), wood: () => themeSheet(), baseCur: () => baseForm(), addTo: el => txForm({ accountId: el.dataset.id }),
   unhide: el => { Store.updateAccount(el.dataset.id, { archived: false }); render(); savedToast($t('다시 꺼냈어요')); },
   acctMore: () => { const p = App.pages[App.pages.length - 1]; p.max = (p.max || 30) + 100; render(); },

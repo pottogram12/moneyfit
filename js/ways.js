@@ -6,10 +6,10 @@
    via 돈은 통장으로 오가고 이 계좌는 관련 자산으로 적는 것 · back 환급 */
 const WAYS = (() => {
   const pays = $t('돈이 나가는 계좌'), gets = $t('돈이 들어오는 계좌'), name = $t('종목 이름');
-  const spend = { k: 'expense', n: $t('지출'), kind: 'expense', me: pays, amt: $t('지출 금액'), ph: $t('점심 김밥') }, earn = { k: 'income', n: $t('수입'), kind: 'income', me: gets, amt: $t('수입 금액') }, move = { k: 'transfer', n: $t('이체'), kind: 'transfer', dir: 'out', me: pays, amt: $t('이체 금액'), other: gets, fee: $t('수수료') };
+  const spend = { k: 'expense', n: $t('지출'), kind: 'expense', me: pays, amt: $t('지출 금액'), ph: eg($t('점심 김밥')) }, earn = { k: 'income', n: $t('수입'), kind: 'income', me: gets, amt: $t('수입 금액') }, move = { k: 'transfer', n: $t('이체'), kind: 'transfer', dir: 'out', me: pays, amt: $t('이체 금액'), other: gets, fee: $t('수수료') };
   const into = (n, o) => ({ k: 'in', n, kind: 'transfer', dir: 'in', me: gets, other: pays, ...o }), out = (n, o) => ({ k: 'out', n, kind: 'transfer', dir: 'out', me: pays, other: gets, ...o }), int = { kind: 'income', me: gets, cat: 'i_interest', n: $t('이자', '단추'), amt: $t('세금을 빼고 받은 이자') }, sale = (n, o) => ({ k: 'sell', n, form: (a, o2) => sellForm(a.id, null, o2), ...o });
   const stockIn = $t('산 주식을 담을 계좌'), stockOut = $t('판 주식이 있는 계좌'), lots = (i, o) => [{ k: 'buy', n: $t('매수'), me: stockIn, form: (a, o2) => buyForm(a.id, null, null, o2) }, { k: 'lotSell', n: $t('매도'), me: stockOut, form: (a, o2) => lotSellForm(a.id, null, null, o2) }, { k: 'dividend', n: $t('배당'), me: gets, form: (a, o2) => dividendForm(a.id, null, o2) }, i, o];
-  const upkeep = { k: 'aout', n: $t('지출'), kind: 'expense', via: true, me: $t('돈을 쓴 부동산'), amt: $t('지출 금액'), other: pays, ph: $t('재산세') };
+  const upkeep = { k: 'aout', n: $t('지출'), kind: 'expense', via: true, me: $t('돈을 쓴 부동산'), amt: $t('지출 금액'), other: pays, ph: eg($t('재산세')) };
   return {
     cash: [spend, earn, move],
     point: [spend, { ...earn, n: $t('적립'), amt: $t('적립 금액') }, into($t('충전', '단추'), { amt: $t('충전 금액') }), move],
@@ -17,7 +17,7 @@ const WAYS = (() => {
     invest: [into($t('매수'), { me: stockIn, amt: $t('매수 금액'), fee: $t('수수료'), ph: name }), sale($t('매도'), { me: stockOut }), { ...int, k: 'dividend', n: $t('배당'), amt: $t('세금을 빼고 받은 배당'), ph: name }],
     lots: lots(into($t('입금'), { amt: $t('입금 금액') }), out($t('출금'), { amt: $t('출금 금액') })),
     bond: [into($t('매수'), { me: $t('산 채권'), amt: $t('매수 금액'), fee: $t('수수료') }), sale($t('매도'), { me: $t('판 채권') }), { ...int, k: 'coupon', via: true, me: $t('이자를 준 채권'), other: gets }],
-    estate: [into($t('매수'), { me: $t('산 부동산'), amt: $t('낸 금액'), fee: $t('수수료와 세금'), ph: $t('잔금') }), sale($t('매도'), { me: $t('판 부동산') }), upkeep, { k: 'ain', n: $t('수입'), kind: 'income', via: true, me: $t('돈을 번 부동산'), amt: $t('수입 금액'), other: gets, ph: $t('월세') }],
+    estate: [into($t('매수'), { me: $t('산 부동산'), amt: $t('낸 금액'), fee: $t('수수료와 세금'), ph: eg($t('잔금')) }), sale($t('매도'), { me: $t('판 부동산') }), upkeep, { k: 'ain', n: $t('수입'), kind: 'income', via: true, me: $t('돈을 번 부동산'), amt: $t('수입 금액'), other: gets, ph: eg($t('월세')) }],
     deposit: [into($t('보증금'), { me: $t('보증금을 낸 집'), amt: $t('낸 보증금'), fee: $t('수수료') }), sale($t('반환'), { me: $t('보증금을 돌려받은 집') }), upkeep],
     pension: [into($t('납입'), { amt: $t('납입 금액') }), out($t('수령'), { amt: $t('수령 금액') })],
     pensionLots: lots(into($t('납입'), { amt: $t('납입 금액') }), out($t('수령'), { amt: $t('수령 금액') })),

@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     B=A+"for(let d='2026-01-05',i=0;d<='2027-03-20';d=U.addDays(d,3),i++)Store.addTx({date:d,accountId:a.cash.id,amount:d>='2027-02-01'&&d<'2027-03-01'?30000:20000,categoryId:i%3?'c_food':'c_trans',memo:i%3?'김밥':'버스'});for(let m='2026-01-25';m<='2027-03-20';m=U.addMonths(m,1)){Store.addTx({date:m,kind:'income',accountId:a.cash.id,amount:1000000,categoryId:'i_salary',memo:'급여'});Store.addTx({date:m,kind:'transfer',accountId:a.cash.id,toAccountId:a.save.id,amount:300000})}"
 
     c,p=ctx(); setup(p,'')
-    go(p,'mile'); check('기록이 없어도 열림','목표 정하기' in view(p) and '지나온 길' not in view(p)); p.click('[data-act="goal"]'); check('계좌가 없으면 계좌부터',p.locator('#a_name').count()==1); p.evaluate("()=>closeSheets()")
+    go(p,'mile'); check('기록이 없어도 열림','목표 정하기' in view(p) and '지나온 길' not in view(p)); p.click('[data-act="goal"]'); r=p.inner_text('.sheet .sh h2'); p.click('.sheet [data-x="go"]'); check('계좌가 없으면 이유를 말하고 계좌부터',r=='통장이 필요해요' and p.locator('#a_name').count()==1,r); p.evaluate("()=>closeSheets()")
 
     # 전체 기간: 한 번만 훑은 값이 날마다 처음부터 센 값과 같은지
     setup(p,B+";Store.addTx({date:'2026-06-10',kind:'valuation',accountId:a.us.id,amount:700});Store.addTx({date:'2026-07-10',kind:'transfer',accountId:a.usd.id,toAccountId:a.us.id,amount:100});Store.get().rateHistory=[{date:'2026-03-01',code:'USD',rate:1300},{date:'2026-09-01',code:'USD',rate:1450},{date:'2027-03-20',code:'USD',rate:1400}];Store.stampUp();const n=Store.addAccount({name:'늦은 통장',opening:777,openingDate:'2026-10-10'});Store.addAccount({name:'날짜 없는 통장',opening:55,openingDate:''})")

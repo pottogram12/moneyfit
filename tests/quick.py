@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     on=lambda p:p.inner_text('#f_cats .on')
 
     # ---- 어디서나 기록
-    c,p=ctx(clip=False); check('계좌가 없으면 기록 단추 대신 통장 등록',p.locator('#fab').is_hidden())
+    c,p=ctx(clip=False); p.evaluate("()=>home('cal')"); check('계좌가 없으면 기록 단추 대신 통장 등록',p.inner_text('#fab')=='통장 등록',p.inner_text('#fab'))
     setup(p,AC+";for(let i=0;i<40;i++)Store.addTx({date:U.addDays('2027-03-10',-i),accountId:a.id,amount:7000+i,categoryId:'c_food',memo:'밥'+i})"); r=[]
     for t in ('cal','list','budget','stats','assets'):
         p.evaluate(f"()=>home('{t}')"); r.append(p.inner_text('#fab')); p.click('#fab'); p.wait_for_timeout(120); r.append([p.locator('.rec').count(),foc(p),p.input_value('#f_date'),p.inner_text('#f_kind .on')]); p.evaluate("()=>closeSheets()")

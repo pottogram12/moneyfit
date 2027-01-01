@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -13,6 +13,7 @@ const App = {
 };
 let S = null;
 const esc = U.esc, $ = U.$;
+const eg = s => $t`예) ${s}`;      // 빈칸에 보이는 예시
 // 손가락으로 쓰는 화면이면 기록 창을 열 때 자판을 띄우지 않는다. 계좌를 먼저 고를 수 있게. 자판이 따로 있는 컴퓨터에서는 바로 칠 수 있게 둔다
 const typeNow = el => { if (!matchMedia('(pointer: coarse)').matches) el.focus({ preventScroll: true }); };
 
@@ -120,7 +121,7 @@ function home(tab) { closeSheets(); App.pages = []; if (tab) App.tab = tab; rend
    [번호, 이름, 휴대폰 맨 윗줄 색]. 색은 css/themes.css(나무는 app.css)에 있다. 설정에는 처음 이름 그대로 wood로 저장한다 */
 const THEMES = {
   '사진': [['p-xmas', $t('크리스마스'), '#424734'], ['p-dawn', $t('겨울 새벽'), '#3E496B'], ['p-jeju', $t('제주 바다'), '#314D60'], ['p-rock', $t('주상절리'), '#31383E'], ['p-reed', $t('억새'), '#D2CFC3'], ['p-mount', $t('산방산'), '#4C5C5B'], ['p-han', $t('한강'), '#CFD0CF'], ['p-dusk', $t('분홍 구름'), '#DFD6EB'], ['p-sunset', $t('노을'), '#D1C6B6'], ['p-sky', $t('하늘'), '#BACDE0'], ['p-sea', $t('바다'), '#F1E8EF'], ['p-river', $t('강물'), '#46627B'], ['p-pond', $t('연못'), '#3D4439'], ['p-bamboo', $t('대숲'), '#253A28'], ['p-bird', $t('참새'), '#C9D2B6'], ['p-walk', $t('산책길'), '#494B3D'], ['p-eave', $t('처마'), '#2D4F63'], ['p-hanok', $t('한옥 밤'), '#2F1E16'], ['p-moon', $t('달밤'), '#121E2B'], ['p-star', $t('별밤'), '#070616'], ['p-snow', $t('눈'), '#3B525D']],
-  '단색': [['c-mist', $t('안개'), '#E6E9EB'], ['c-sky', $t('하늘색'), '#D4ECFF'], ['c-mint', $t('민트'), '#D1F1E8'], ['c-grass', $t('풀색'), '#DEEED6'], ['c-butter', $t('버터'), '#EFE9CA'], ['c-peach', $t('살구'), '#FDE3D3'], ['c-rose', $t('장미'), '#FEE0E5'], ['c-lilac', $t('라일락'), '#EEE3FC'], ['c-navy', $t('남색'), '#263E6D'], ['c-pine', $t('소나무'), '#184B33'], ['c-plum', $t('자두'), '#57304F'], ['c-ink', $t('먹'), '#3D4045']],
+  '단색': [['c-mist', $t('안개'), '#E6E9EB'], ['c-sky', $t('하늘색'), '#D4ECFF'], ['c-mint', $t('민트'), '#D1F1E8'], ['c-grass', $t('풀색'), '#DEEED6'], ['c-butter', $t('버터'), '#EFE9CA'], ['c-sand', $t('모래'), '#EFE7DC'], ['c-peach', $t('살구'), '#FDE3D3'], ['c-rose', $t('장미'), '#FEE0E5'], ['c-lilac', $t('라일락'), '#EEE3FC'], ['c-indian', $t('인디안 핑크'), '#E1ABAA'], ['c-azalea', $t('진달래'), '#E9A2C3'], ['c-coral', $t('산호'), '#F9A08B'], ['c-latte', $t('라떼'), '#D3B49A'], ['c-mustard', $t('겨자'), '#DBB55E'], ['c-olive', $t('올리브'), '#B8C188'], ['c-jade', $t('옥색'), '#89CAB5'], ['c-denim', $t('청바지'), '#97BFE9'], ['c-lavender', $t('라벤더'), '#BBB1EB'], ['c-navy', $t('남색'), '#263E6D'], ['c-teal', $t('청록'), '#004950'], ['c-pine', $t('소나무'), '#184B33'], ['c-violet', $t('보라'), '#483269'], ['c-plum', $t('자두'), '#57304F'], ['c-wine', $t('와인'), '#652A33'], ['c-brick', $t('벽돌'), '#652D1B'], ['c-choco', $t('초콜릿'), '#533929'], ['c-ink', $t('먹'), '#3D4045']],
   '나무': [['birch', $t('자작나무'), '#F5E8D0'], ['ash', $t('물푸레나무'), '#ECE8E0'], ['oak', $t('참나무'), '#EFD9B0'], ['cherry', $t('벚나무'), '#F4DCCB'], ['walnut', $t('호두나무'), '#DFCBB6']],
 };
 const ALL_THEMES = Object.values(THEMES).flat(), themeOf = k => ALL_THEMES.find(x => x[0] === k) || THEMES['나무'][0];
@@ -257,7 +258,7 @@ function render() {
   const bar = !!p && !['hello', 'start'].includes(p.name); $('#app').classList.toggle('sub', !!p); $('#app').classList.toggle('hasback', bar); $('#backbar').hidden = !bar; $('#backbar').innerHTML = backMark();
   $('#view').innerHTML = p ? PAGES[p.name](p) : TABS[App.tab]();
   U.$$('#tabbar .tab').forEach(b => { const on = b.dataset.tab === App.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  const what = { income: $t('수입 '), transfer: $t('이체 ') }[addKind()] || '', day = App.tab === 'cal' && App.sel !== U.today() ? $t`${+App.sel.slice(8)}일 ` : ''; $('#fab').hidden = !!p || !S.accounts.length; $('#app').classList.toggle('fab', !$('#fab').hidden); $('#fab').innerHTML = $t`${Icon.svg('plus', 22, 2.4)}${day}${what}기록`;
+  const what = { income: $t('수입 '), transfer: $t('이체 ') }[addKind()] || '', day = App.tab === 'cal' && App.sel !== U.today() ? $t`${+App.sel.slice(8)}일 ` : ''; $('#fab').hidden = !!p; $('#app').classList.toggle('fab', !$('#fab').hidden); $('#fab').innerHTML = S.accounts.length ? $t`${Icon.svg('plus', 22, 2.4)}${day}${what}기록` : Icon.svg('plus', 22, 2.4) + $t('통장 등록');
 }
 
 /* ---------- 달력 ---------- */
@@ -293,9 +294,8 @@ function tabCal() {
     <div class="cal"><div class="wk" aria-hidden="true">${names.map(i => `<span class="${i ? '' : 'h'}">${U.WD[i]}</span>`).join('')}</div><div class="days">${cells}</div></div></div>
     <div class="blk panel">${ripeNotice()}<div class="between dayt"><h2>${dayLabel(sel)}${h ? ` <span class="holi">${esc(h)}</span>` : ''}</h2><div class="daysum num">${day ? `${word} <b>${won(day)}</b>` : ''}</div></div>
       ${list.map(t => txRow(t)).join('')}${ddue.map(u => ruleRow({ r: u.r })).join('')}${ends.map(([a, w, why, n]) => `<button class="tx" data-act="acct" data-id="${esc(a.id)}">${Icon.chip(Icon.ACCT[a.type] || 'box')}<span class="t"><span class="ellip" style="display:block">${esc(a.name)} ${w}</span>${why ? `<small class="ellip">${why}</small>` : ''}</span><span class="a num soft">${n}</span></button>`).join('')}
-      ${list.length || ddue.length || ends.length ? '' : `<p class="dim" style="padding:4px 0 8px">${!S.accounts.length ? $t('돈이 들어 있는 통장부터 등록해 주세요.') : sel > today ? $t('예정된 기록이 없어요.') : $t('기록이 없어요.')}</p>`}
+      ${list.length || ddue.length || ends.length ? '' : `<p class="dim" style="padding:4px 0 8px">${!S.accounts.length ? $t('편하게 둘러보세요. 통장을 하나 등록하면 기록할 수 있어요.') : sel > today ? $t('예정된 기록이 없어요.') : $t('기록이 없어요.')}</p>`}
       ${notice()}
-      ${!S.accounts.length ? $t('<div class="push"><button class="btn cta wood" data-act="addAccount">통장 등록</button></div>') : ''}
     </div>`;
 }
 // 아이폰 사파리는 오래 안 쓴 사이트의 기록을 지울 수 있다. 홈 화면에 추가한 앱은 그렇지 않다
@@ -374,11 +374,13 @@ function tabBudget() {
       <p class="say">${!now ? (r.to < t ? (left < 0 ? $t('예산보다 더 썼어요.') : $t('예산 안에서 썼어요.')) : $t('아직 시작하지 않은 달이에요.')) : left < 0 ? $t`이번 달은 ${days}일 남았어요.` : each <= 0 ? $t`고정 지출 ${won(fixed)}이 나가면 예산을 넘어요.` : $t`${fixed ? $t`고정 지출 ${won(fixed)}을 빼고, ` : ''}${days}일 동안 하루 ${won(each)}씩 쓸 수 있어요.`}</p>
       <div class="big-bar">${now ? $t`<div class="now" style="left:${U.clamp(part, 5, 95).toFixed(1)}%">오늘</div>` : ''}${Charts.bar(f.expense, total, left < 0)}</div>
       <div class="between ends"><span class="num">지출 ${won(f.expense)}</span><span class="num">예산 ${won(total)}</span></div></div>`;
-  const row = ({ c, used, max }) => `<button class="bud" data-act="catList" data-id="${esc(c.id)}">${Icon.chip(Icon.cat(c))}<span class="t"><span class="between"><span class="ellip">${esc(catName(c))}</span><span class="a num ${max && used > max ? 'red' : ''}">${!max ? won(used) : used > max ? $t`${won(used - max)} 초과` : $t`${won(max - used)} 남음`}</span></span>${max ? Charts.bar(used, max, used > max) : ''}</span></button>`;
+  // 정한 예산과 함께 남은 금액이나 지출한 금액을 보여준다. 고치기 옆 단추로 바꾼다
+  const usedView = S.settings.budView === 'used', say = (used, max) => (!max ? won(used) : usedView ? $t`지출 ${won(used)} (${Math.round(used / max * 100)}%)` : used > max ? $t`${won(used - max)} 초과` : $t`${won(max - used)} 남음`);
+  const row = ({ c, used, max }) => `<button class="bud" data-act="catList" data-id="${esc(c.id)}">${Icon.chip(Icon.cat(c))}<span class="t"><span class="between"><span class="ellip">${esc(catName(c))}</span><span class="a num ${max && used > max ? 'red' : ''}">${say(used, max)}</span></span>${max ? Charts.bar(used, max, used > max) + `<small class="num">${$t`예산 ${won(max)}`}</small>` : ''}</span></button>`;
   return $t`<div class="top wood">${monthTop($t(' 예산'), menuBtn())}</div><div class="blk">${head}</div>
-    <div class="blk"><div class="between"><h2>카테고리별 예산</h2><button class="lnk" data-act="budget">${set.length || total ? $t('고치기') : $t('정하기')}</button></div>${set.length ? set.map(row).join('') : $t('<p class="dim" style="padding:4px 0 0">식비처럼 신경 쓰는 카테고리만 따로 정해도 돼요.</p>')}</div>
+    <div class="blk"><div class="between budh"><h2>카테고리별 예산</h2><div class="budset">${set.length ? `<button class="flip" data-act="budView">${Icon.svg('swap', 18, 2)}<small>${usedView ? $t('남은 금액 보기') : $t('지출 보기')}</small></button>` : ''}<button class="lnk" data-act="budget">${set.length || total ? $t('고치기') : $t('정하기')}</button></div></div>${set.length ? set.map(row).join('') : $t('<p class="dim" style="padding:4px 0 0">식비처럼 신경 쓰는 카테고리만 따로 정해도 돼요.</p>')}</div>
     ${rest.length ? $t`<div class="blk"><h2>예산을 정하지 않은 지출</h2>${rest.map(row).join('')}</div>` : ''}
-    ${idle.length ? $t`<div class="blk"><h2>아직 쓰지 않은 카테고리</h2><div class="chips">${idle.map(x => `<button class="chip" data-act="budget" data-id="${esc(x.c.id)}">${Icon.svg(Icon.cat(x.c), 20, 1.9)}${esc(catName(x.c))}</button>`).join('')}</div><p class="hint">누르면 예산을 정할 수 있어요.</p></div>` : ''}
+    ${idle.length ? $t`<div class="blk"><h2>아직 쓰지 않은 카테고리</h2><div class="chips">${idle.map(x => `<button class="chip" data-act="budget" data-id="${esc(x.c.id)}">${Icon.pic(Icon.cat(x.c), 22)}${esc(catName(x.c))}</button>`).join('')}</div><p class="hint">누르면 예산을 정할 수 있어요.</p></div>` : ''}
     ${total ? '' : $t('<div class="blk"><button class="btn cta wood" data-act="budget">예산 정하기</button></div>')}`;
 }
 
@@ -446,7 +448,7 @@ function tabAssets() {
   const plus = groups.filter(x => x.label !== $t('갚을 돈') && x.value > 0), sumPlus = U.sum(plus.map(x => x.value)); plus.forEach((x, i) => { x.color = `var(--${['d1', 'd2', 'd3', 'd4'][i] || 'gray'})`; });
   const share = x => { const p = x.value / sumPlus * 100; return p < 1 ? $t('1% 미만') : Math.round(p) + '%'; };
   const groupHTML = x => $t`<section class="grp"><h2><button class="gh" data-act="group" data-v="${esc(x.label)}" aria-label="${esc(x.label)} 모아 보기">${x.color && plus.length > 1 ? `<i style="background:${x.color}"></i>` : ''}<span>${x.label}</span>${x.color && plus.length > 1 ? `<small class="num">${share(x)}</small>` : ''}${x.rows.length > 1 ? `<b class="num ${x.value < 0 ? 'red' : ''}">${won(x.value)}</b>` : ''}${Icon.svg('next', 16, 2)}</button></h2>${x.rows.map(row).join('')}</section>`;
-  if (!S.accounts.length) return $t`<div class="top wood"><div class="bar1"><div class="solo"><h1 class="plain">${small('')}자산</h1></div><div>${menuBtn()}</div></div></div><div class="blk"><div class="hero"><span>총자산</span><b class="big num">${won(0)}</b></div></div><div class="blk panel"><p class="empty">통장, 현금, 증권 계좌, 카드 대금까지<br>돈이 있는 곳을 모두 등록해 주세요.</p><div class="push"><button class="btn cta wood" data-act="addAccount">계좌 등록</button></div></div>`;
+  if (!S.accounts.length) return $t`<div class="top wood"><div class="bar1"><div class="solo"><h1 class="plain">${small('')}자산</h1></div><div>${menuBtn()}</div></div></div><div class="blk"><div class="hero"><span>총자산</span><b class="big num">${won(0)}</b></div></div><div class="blk panel"><p class="empty">통장, 현금, 증권 계좌, 카드 대금까지<br>돈이 있는 곳을 모두 등록해 주세요.</p></div>`;
   const first = S.accounts.reduce((m, a) => { const s = Store.startOf(a); return s < m ? s : m; }, t);
   const pts = [5, 4, 3, 2, 1, 0].map(i => U.addMonths(U.monthStart(t), -i)).filter(d => U.monthEnd(d) >= first).map(d => ({ label: $t`${+d.slice(5, 7)}월`, value: Store.totalKRWAt(U.monthEnd(d) > t ? t : U.monthEnd(d)).total }));
   const inv = live.filter(canValue), often = inv.filter(r => ['invest', 'bond', 'pension'].includes(r.a.type)), oldest = often.length ? Math.max(...often.map(r => U.daysBetween(r.last, t))) : 0, used = Store.usedCurrencies(), rup = Store.ratesUpdatedAt(), late = S.settings.reminderDays || 14;
@@ -494,7 +496,7 @@ const ACTIONS = {
   day: el => { App.sel = el.dataset.d; render(); const b = $(`.day[data-d="${App.sel}"]`); if (b) b.focus({ preventScroll: true }); },
   findMore: () => { const n = U.$$('#found .tx').length; App.findMax += FIND_STEP; $('#found').innerHTML = foundHTML(); const b = U.$$('#found .tx')[n]; if (b) b.focus({ preventScroll: true }); },
   // 달력에서는 고른 날짜와 지출·수입을 따르고, 다른 메뉴에서는 오늘 날짜로 연다
-  add: () => txForm({ kind: addKind(), ...(App.tab === 'cal' ? { date: App.sel } : {}) }), calKind: el => { App.calKind = el.dataset.v; render(); }, tx: el => openTx(el.dataset.id),
+  add: () => !S.accounts.length ? accountForm() : txForm({ kind: addKind(), ...(App.tab === 'cal' ? { date: App.sel } : {}) }), calKind: el => { App.calKind = el.dataset.v; render(); }, tx: el => openTx(el.dataset.id),
   filter: el => { App.filter = el.dataset.v; render(); },
   unit: el => { App.unit = el.dataset.v; App.pts.stats = null; render(); },
   move: el => { App.dcursor = shiftPeriod(App.unit, App.dcursor, +el.dataset.v); App.pts.stats = null; render(); },
@@ -504,6 +506,7 @@ const ACTIONS = {
   catList: el => go('catList', { id: el.dataset.id, from: el.dataset.from, to: el.dataset.to }),
   hide: () => { S.settings.hideAmounts = !hidden(); Store.save(true); render(); },
   showHidden: () => { App.showHidden = !App.showHidden; render(); },
+  budView: () => { S.settings.budView = S.settings.budView === 'used' ? 'left' : 'used'; Store.save(true); render(); },
   addAccount: () => accountForm(), acct: el => go('acct', { id: el.dataset.id }),
   books: () => booksSheet(), openBook: el => openBook(el.dataset.id), bookEdit: el => bookForm(el.dataset.id), bookNew: () => bookForm(),
   allMonth: el => { App.allCursor = U.addMonths(U.monthStart(App.allCursor), +el.dataset.v); render(); },
@@ -576,7 +579,7 @@ function boot() {
   S = Store.get(); U.setBase(S.settings.base); App.pages = []; App.tab = 'cal'; App.cursor = App.dcursor = App.sel = U.today();
   if (settleCats(S)) Store.save(true);
   runDue(); render(); window.scrollTo(0, 0);
-  if (!S.accounts.length && !S.txs.length && !multi()) go('start');
+  if (!S.accounts.length && !S.txs.length && !multi() && !S.settings.begun) go('start');
 }
 // 앱을 열면 시작 화면부터 보여준다. 설정에서 하루에 한 번만 보거나 끌 수 있고, 아이콘을 길게 눌러 바로 적으러 들어올 때는 건너뛴다
 function greet() {

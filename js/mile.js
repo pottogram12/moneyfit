@@ -38,10 +38,10 @@ function goalRow(g) {
   return `<button class="bud goal" data-act="goal" data-id="${esc(g.id)}"><span class="t"><span class="between"><b class="ellip">${esc(g.name)}</b><span class="a num">${pct}%</span></span>${Charts.bar(Math.max(0, v), g.amount)}<small class="num">${lines.join('<br>')}</small></span></button>`;
 }
 function goalForm(id) {
-  if (!S.accounts.length) { accountForm(null, () => goalForm()); return; }
+  if (!S.accounts.length) { needAccount(() => goalForm()); return; }
   const g = id ? goalsOf().find(x => x.id === id) : null; if (id && !g) return; let all = !(g && g.base);
   const src0 = g ? g.src : (S.accounts.find(a => !a.archived && a.type === 'save') || { id: 'total' }).id;
-  openSheet(g ? $t('목표 고치기') : $t('목표 추가'), $t`<div class="field" style="margin-top:8px"><label for="g_name">이름</label><input id="g_name" autocomplete="off" maxlength="30" placeholder="여행, 비상금" value="${g ? esc(g.name) : ''}"></div>
+  openSheet(g ? $t('목표 고치기') : $t('목표 추가'), $t`<div class="field" style="margin-top:8px"><label for="g_name">이름</label><input id="g_name" autocomplete="off" maxlength="30" placeholder="${eg($t('여행, 비상금'))}" value="${g ? esc(g.name) : ''}"></div>
     <div class="field"><label for="g_src">모으는 곳</label><select id="g_src"><option value="total" ${src0 === 'total' ? 'selected' : ''}>총자산</option>${accountsFor(src0 === 'total' ? null : src0)}</select></div>
     <div class="field"><label for="g_amt" id="g_amtl"></label><div class="sfx"><input id="g_amt" class="num" autocomplete="off" value="${g ? U.maskNumber(String(g.amount), true) : ''}"><span class="u" id="g_unit"></span></div></div>
     <div class="set" id="g_allbox"><span class="t">지금 있는 돈도 넣기<small id="g_allh"></small></span><button class="toggle" id="g_all" role="switch" aria-label="지금 있는 돈도 넣기"></button></div>
