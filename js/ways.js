@@ -5,7 +5,7 @@
    amt 금액 칸 · me 맨 위에서 고른 계좌의 역할 · other 상대 계좌의 역할 · fee 수수료 칸 · cat 정해진 카테고리 · ph 메모 칸의 보기 글 · form 따로 있는 창
    via 돈은 통장으로 오가고 이 계좌는 관련 자산으로 적는 것 · back 환급 */
 const WAYS = (() => {
-  const pays = $t('돈이 나가는 계좌'), gets = $t('돈이 들어오는 계좌'), name = $t('종목 이름');
+  const pays = $t('돈이 나가는 계좌'), gets = $t('돈이 들어오는 계좌'), name = eg($t('삼성전자'));
   const spend = { k: 'expense', n: $t('지출'), kind: 'expense', me: pays, amt: $t('지출 금액'), ph: eg($t('점심 김밥')) }, earn = { k: 'income', n: $t('수입'), kind: 'income', me: gets, amt: $t('수입 금액') }, move = { k: 'transfer', n: $t('이체'), kind: 'transfer', dir: 'out', me: pays, amt: $t('이체 금액'), other: gets, fee: $t('수수료') };
   const into = (n, o) => ({ k: 'in', n, kind: 'transfer', dir: 'in', me: gets, other: pays, ...o }), out = (n, o) => ({ k: 'out', n, kind: 'transfer', dir: 'out', me: pays, other: gets, ...o }), int = { kind: 'income', me: gets, cat: 'i_interest', n: $t('이자', '단추'), amt: $t('세금을 빼고 받은 이자') }, sale = (n, o) => ({ k: 'sell', n, form: (a, o2) => sellForm(a.id, null, o2), ...o });
   const stockIn = $t('산 주식을 담을 계좌'), stockOut = $t('판 주식이 있는 계좌'), lots = (i, o) => [{ k: 'buy', n: $t('매수'), me: stockIn, form: (a, o2) => buyForm(a.id, null, null, o2) }, { k: 'lotSell', n: $t('매도'), me: stockOut, form: (a, o2) => lotSellForm(a.id, null, null, o2) }, { k: 'dividend', n: $t('배당'), me: gets, form: (a, o2) => dividendForm(a.id, null, o2) }, i, o];

@@ -30,7 +30,7 @@ function dateSheet(input) {
   const start = input.value || U.today(); let [y, m, d] = start.split('-').map(Number); y = U.clamp(y, YEARS[0], YEARS[YEARS.length - 1]);
   const order = { en: ['m', 'd', 'y'], vi: ['d', 'm', 'y'] }[$t.code] || ['y', 'm', 'd'], quick = [[0, $t('오늘')], [-1, $t('어제')], [-2, $t('그저께')]];
   openSheet($t('날짜 고르기'), $t`<b class="t3 num dsay" id="d_say" aria-live="polite"></b>
-    <input id="d_in" class="num" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="직접 적기: 20261130, 11/30" aria-label="날짜 직접 적기"><p class="hint red" id="d_no" hidden>날짜로 읽지 못했어요. 20261130처럼 적어 주세요.</p>
+    <input id="d_in" class="num" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="${eg('20261130, 11/30')}" aria-label="날짜 직접 적기"><p class="hint red" id="d_no" hidden>날짜로 읽지 못했어요. 20261130처럼 적어 주세요.</p>
     <div class="wheels">${order.map(k => `<div class="wheel ${k === 'y' ? 'wy' : ''}" id="w_${k}"></div>`).join('')}</div>
     <div class="chips" style="margin-top:14px">${quick.map(([n, w]) => `<button class="chip" data-n="${n}">${w}</button>`).join('')}</div>
     <div class="foot"><div class="row">${input.dataset.clear != null && input.value ? $t('<button class="btn line" data-x="none" style="flex:.6 1 0">비우기</button>') : ''}<button class="btn cta wood" data-x="ok">확인</button></div></div>`, box => {

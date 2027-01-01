@@ -225,7 +225,7 @@ function byHand(rows, hint) { const s = Quick.sniff(rows), m = s && (S.settings.
 
 /* ---------- 붙여넣기 ---------- */
 function pasteSheet(msg) {
-  openSheet($t('붙여넣기'), $t`<p class="dim" style="margin:2px 0 14px">${msg}</p><textarea id="sms_t" rows="6" aria-label="붙여 넣을 내용" placeholder="[카카오뱅크] 12/30 08:59&#10;출금 5,000원&#10;가게 이름"></textarea><p class="hint">여러 통을 이어서 붙여도 돼요. 이 휴대폰 안에서만 읽고, 문자는 저장하지 않아요.</p><div class="foot"><button class="btn cta wood" data-x="fill">읽기</button></div>`, b => {
+  openSheet($t('붙여넣기'), $t`<p class="dim" style="margin:2px 0 14px">${msg}</p><textarea id="sms_t" rows="6" aria-label="붙여 넣을 내용" placeholder="예) [카카오뱅크] 12/30 08:59&#10;출금 5,000원&#10;가게 이름"></textarea><p class="hint">여러 통을 이어서 붙여도 돼요. 이 휴대폰 안에서만 읽고, 문자는 저장하지 않아요.</p><div class="foot"><button class="btn cta wood" data-x="fill">읽기</button></div>`, b => {
     const x = b.querySelector('#sms_t'), go = say => { const list = Quick.any(x.value), rows = !list.length && /\t/.test(x.value) && Quick.cells(x.value); if (list.length) reviewSheet(list); else if (say && rows && Quick.sniff(rows)) { const l = byHand(rows, ''); if (l) reviewSheet(l, { rows, hint: '' }); else columnSheet({ rows, hint: '' }); } else if (say) toast(x.value.trim() ? $t('금액을 찾지 못했어요. 문자를 통째로 복사해 주세요') : $t('내용을 붙여 넣어 주세요')); };
     b.querySelector('[data-x="fill"]').onclick = () => go(true); x.focus();
   });

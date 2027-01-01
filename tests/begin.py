@@ -65,6 +65,19 @@ with sync_playwright() as pw:
         for v in ('left','used'): p.evaluate(f"()=>{{S.settings.budView='{v}';render()}}"); r+=p.evaluate("()=>[...document.querySelectorAll('.bud .ellip,.bud .a,.budh h2,.flip small')].filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth||e.getBoundingClientRect().right>innerWidth-16).map(e=>e.textContent)"); r+=['넓음'] if wide(p) else []
         check(f'예산 줄이 잘리지 않음 {w} {fs}',not r,r); c.close()
 
+    # ---- 예시 글자: 앱의 모든 입력 칸에서 같은 모양과 같은 색
+    c,p=ctx(); setup(p,"const A=o=>Store.addAccount({openingDate:'2026-01-01',...o});window.a={cash:A({name:'통장',opening:900000}).id,save:A({name:'예금',type:'save',opening:900000}).id,inv:A({name:'펀드',type:'invest',opening:900000}).id,lot:A({name:'증권',type:'invest',opening:900000}).id,bond:A({name:'채권',type:'bond',opening:900000}).id,est:A({name:'집',type:'estate',opening:900000}).id,debt:A({name:'카드',type:'debt',opening:-90000}).id,pt:A({name:'페이',type:'point',opening:9000}).id,pen:A({name:'연금',type:'pension',opening:9000}).id,oth:A({name:'차',type:'other',opening:9000}).id}")
+    OPEN=["txForm({kind:'expense'})","txForm({kind:'income'})","txForm({kind:'transfer'})"]+[f"txForm({{accountId:a.{k}}})" for k in ('save','inv','bond','est','debt','pt','pen','oth')]+["accountForm()","goalForm()","categoryForm()","ruleForm()","bookForm()","budgetForm()","holdForm(a.lot)","buyForm(a.lot)","sellForm(a.inv)","termForm(a.save)","matureForm(a.save)","estForm(a.est)","bondForm(a.bond)","valuationForm(a.inv)","ratesForm()","restartForm()","pasteSheet('')","exportForm()","(txForm({kind:'expense'}),dateSheet(document.querySelector('.sheet input[type=date]')))"]
+    GUIDE={'바뀌었으면 적어 주세요','없으면 비워 두기','모르면 비워 두기','적지 않아도 돼요','비워 두면 위 금액과 같아요','정해지지 않았으면 비워 두기'}; eg=set(); odd=[]; col=set(); fail=[]
+    for o in OPEN:
+        try: r=p.evaluate("()=>{closeSheets();"+o+";const out=[],get=()=>document.querySelectorAll('.sheet [placeholder]').forEach(e=>out.push([e.placeholder.split('\\n')[0],getComputedStyle(e,'::placeholder').color,!!e.closest('.amt')]));get();const s=Sheets[Sheets.length-1];if(s)s.querySelectorAll('.seg button,#a_types button').forEach(b=>{b.click();get()});return out}")
+        except Exception as e: fail.append((o,str(e)[:160])); continue
+        for t,cl,big in r:
+            if not big: col.add(cl)
+            if t.startswith('예) '): eg.add(t)
+            elif not (big or t in GUIDE or re.match(r'^(약 )?[-\d.,•]*$',t) or t.startswith('평균')): odd.append((o,t))
+    check('입력 창을 모두 열어 봄',not fail and len(eg)>=16,(fail,len(eg),sorted(eg))); check('예시는 모두 예)로 시작',not odd,odd[:6]); check('예시 글자색이 모두 같은 연한 회색',col=={'rgb(163, 163, 163)'},col); c.close()
+
     # ---- 테마와 그림
     c,p=ctx(); r=p.evaluate("()=>[THEMES['단색'].length,THEMES['단색'].some(x=>x[0]==='c-indian'&&x[1]==='인디안 핑크')]"); check('단색 27가지, 인디안 핑크',r==[27,True],r)
     r=p.evaluate("""()=>{const px=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4),lab=s=>{const [r,g,b]=px(s),l=Math.cbrt(.4122*r+.5363*g+.0514*b),m=Math.cbrt(.2119*r+.6807*g+.1074*b),n=Math.cbrt(.0883*r+.2817*g+.63*b);return [.2105*l+.7936*m-.0041*n,1.978*l-2.4286*m+.4506*n,.0259*l+.7828*m-.8087*n]},T=THEMES['단색'].map(x=>[x[1],lab(x[2])]),out=[];T.forEach((a,i)=>T.slice(i+1).forEach(b=>{const d=Math.hypot(...a[1].map((v,k)=>v-b[1][k]));if(d<.02)out.push([a[0],b[0],+d.toFixed(3)])}));return out}"""); check('단색끼리 눈으로 구별됨',not r,r)

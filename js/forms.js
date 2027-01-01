@@ -320,7 +320,7 @@ function bookForm(id) {
     <div class="field"><div class="lab">테마</div><button class="li nav" data-x="theme"><span id="b_dot"></span><span class="t" id="b_theme"></span>${Icon.svg('next', 18, 2)}</button><p class="hint">장부마다 다르게 고르면 어느 장부인지 바로 알 수 있어요.</p></div>
     <div class="foot"><div class="row">${b && !single ? $t('<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>') : ''}<button class="btn cta wood" data-x="save">${b ? $t('저장') : $t('만들기')}</button></div></div>`, box => {
     const q = s => box.querySelector(s), name = q('#b_name');
-    const paint = () => { q('#b_dot').innerHTML = woodDot(wood); q('#b_theme').textContent = themeOf(wood)[1]; if (b) return; U.$$('[data-k]', box).forEach(x => { const on = x.dataset.k === kind; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); q('#b_hint').textContent = BOOK_KINDS[kind].hint; if (!named) name.value = kind === 'me' ? '' : BOOK_KINDS[kind].name; name.placeholder = $t('생활비, 적금 모으기'); };
+    const paint = () => { q('#b_dot').innerHTML = woodDot(wood); q('#b_theme').textContent = themeOf(wood)[1]; if (b) return; U.$$('[data-k]', box).forEach(x => { const on = x.dataset.k === kind; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); q('#b_hint').textContent = BOOK_KINDS[kind].hint; if (!named) name.value = kind === 'me' ? '' : BOOK_KINDS[kind].name; name.placeholder = eg($t('생활비, 적금 모으기')); };
     if (!b) q('#b_kind').onclick = e => { const x = e.target.closest('[data-k]'); if (x) { kind = x.dataset.k; wood = BOOK_KINDS[kind].wood || 'cherry'; paint(); } };
     name.oninput = () => { named = !!name.value.trim(); }; q('[data-x="theme"]').onclick = () => themeSheet(wood, k => { wood = k; paint(); });
     let busy = false;
@@ -535,7 +535,7 @@ function termForm(id) {
     <div class="set"><span class="t">만기일에 저절로 기록<small>끄면 만기일에 금액을 확인하고 기록해요</small></span><button class="toggle" id="t_auto" role="switch" aria-label="만기일에 저절로 기록"></button></div></div>
     <details class="more" ${old && (custom || old.tax === 0 || old.comp === 'compound') ? 'open' : ''}><summary>세금과 이자 방식</summary>
       <div class="field"><label for="t_tax">이자에서 떼는 세금</label><select id="t_tax"><option value="15.4">일반 15.4%</option><option value="0" ${old && old.tax === 0 ? 'selected' : ''}>비과세 0%</option><option value="x" ${custom ? 'selected' : ''}>직접 적기</option></select></div>
-      <div class="field" id="t_taxbox"><label for="t_taxv">세율</label><div class="sfx"><input id="t_taxv" class="num" inputmode="decimal" autocomplete="off" placeholder="5.0" value="${custom ? old.tax : ''}"><span class="u">%</span></div></div>
+      <div class="field" id="t_taxbox"><label for="t_taxv">세율</label><div class="sfx"><input id="t_taxv" class="num" inputmode="decimal" autocomplete="off" placeholder="${eg('5.0')}" value="${custom ? old.tax : ''}"><span class="u">%</span></div></div>
       <div class="field"><label for="t_comp">이자 방식</label><select id="t_comp"><option value="simple">단리¹</option><option value="compound" ${old && old.comp === 'compound' ? 'selected' : ''}>월복리²</option></select><p class="hint">¹ 원금에만 이자가 붙는 방식<br>² 다달이 붙은 이자에도 다시 이자가 붙는 방식</p></div></details>
     <div class="note num" id="t_sum" style="margin-top:20px"></div>
     <div class="foot"><div class="row">${old ? $t('<button class="btn red" data-x="del" style="flex:.6 1 0">지우기</button>') : $t('<button class="btn line" data-close style="flex:.6 1 0">나중에</button>')}<button class="btn cta wood" data-x="save">저장</button></div></div>`, box => {
