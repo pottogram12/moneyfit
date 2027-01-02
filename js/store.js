@@ -64,7 +64,7 @@ const DEFAULT_SETTINGS = {
   backupSnooze: null,     // 이 날까지 백업 알림을 쉰다
   homeSnooze: null,       // 아이폰: 홈 화면에 추가하라는 알림을 이 날까지 쉰다
   catSet: false,          // 맨 끝에 붙던 카테고리를 제자리로 옮겼는지 (2.4.4)
-  catMine: null,          // 카테고리 순서를 직접 정한 종류 { expense: true }. 정하지 않았으면 기록 창에 많이 쓴 것부터 나온다
+  catMine: null,          // 카테고리 순서를 직접 정한 종류 { expense: true }. 2.4.3보다 옛 기록을 처음 열 때만 본다 (settleCats)
   refundAsked: false,     // 옛 환급 기록을 옮길지 물어봤는지
   sample: false,          // 예시 데이터를 보고 있는지
 };

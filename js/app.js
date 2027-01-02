@@ -1,5 +1,5 @@
 /* ===== 앱 틀과 화면 (달력·내역·예산·통계·자산·메뉴) ===== */
-const APP_VERSION = '2.5.2';
+const APP_VERSION = '2.5.3';
 const App = {
   tab: 'cal', pages: [],          // 아래 메뉴 화면, 그 위에 연 화면들
   cursor: U.today(),              // 달력·내역·예산이 함께 보는 달
@@ -125,7 +125,7 @@ const THEMES = {
   '나무': [['birch', $t('자작나무'), '#F5E8D0'], ['ash', $t('물푸레나무'), '#ECE8E0'], ['oak', $t('참나무'), '#EFD9B0'], ['cherry', $t('벚나무'), '#F4DCCB'], ['walnut', $t('호두나무'), '#DFCBB6']],
 };
 const ALL_THEMES = Object.values(THEMES).flat(), themeOf = k => ALL_THEMES.find(x => x[0] === k) || THEMES['나무'][0];
-function paintTheme(k) { const w = themeOf(k); document.documentElement.dataset.wood = w[0]; const m = $('meta[name="theme-color"]'); if (m) m.content = w[2]; }
+function paintTheme(k) { const w = themeOf(k); document.documentElement.dataset.wood = w[0]; const m = $('meta[name="theme-color"]'); if (m) m.content = w[2]; try { localStorage.setItem('moneyfit.top', w[2]); } catch (e) { /* 다음에 열 때 기본 색으로 시작한다 */ } }
 
 /* ---------- 돈 표시 (금액 가리기 반영) ---------- */
 const hidden = () => S.settings.hideAmounts;

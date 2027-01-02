@@ -32,16 +32,15 @@ function txForm(opt = {}) {
   const t = opt.id ? Store.tx(opt.id) : null, open = S.accounts.filter(a => !a.archived);
   if (!t && !open.length) { needAccount(true); return; }
   if (!t && opt.asset) opt = { ...opt, accountId: opt.asset, way: opt.kind === 'income' ? 'ain' : 'aout' };
-  let recent, uses, past;             // 최근에 적은 순서, 카테고리마다 적은 횟수, 이름으로 카테고리를 고를 때 쓰는 표
+  let recent, past;                   // 최근에 적은 순서, 이름으로 카테고리를 고를 때 쓰는 표
   const load = () => {
-    const since = U.addDays(U.today(), -120); recent = S.txs.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).filter(x => !x.rid && !x.feeOf); uses = {}; past = {};
-    recent.forEach(x => { if (x.date >= since && x.categoryId) uses[x.categoryId] = (uses[x.categoryId] || 0) + 1; });
+    recent = S.txs.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).filter(x => !x.rid && !x.feeOf); past = {};
   };
   load();
   // 마지막으로 쓴 계좌. 그 계좌에서 이 방식으로 적을 수 있을 때만 (주식 계좌의 배당은 '수입'의 계좌로 치지 않는다)
   const lastAcct = k => { const can = a => a && !a.archived && waysOf(a).some(w => w.k === k), x = recent.find(x => x.kind === k && !x.asset && can(Store.account(x.accountId))); return opt.accountId || (x ? x.accountId : (open.find(a => a.type === 'cash') || open.find(can) || open[0]).id); };
-  // 많이 쓴 것부터. 만든 지 한 달이 안 된 카테고리는 아직 쓴 적이 없어도 바로 앞 카테고리 옆에 둔다
-  const catsOf = type => { let was = 0; const fresh = U.addDays(U.today(), -31); return S.categories.filter(c => c.type === type && c.id !== 'i_refund').map((c, i) => { const n = uses[c.id] || 0; return { c, i, n: (was = !n && c.at > fresh ? was : n) }; }).sort((a, b) => (byHandOrder(type) ? 0 : b.n - a.n) || a.i - b.i).map(x => x.c); };
+  // 늘 카테고리 화면에서 정한 순서 그대로. 쓴 횟수로 자리를 바꾸지 않는다 (자리가 바뀌면 손에 익지 않는다)
+  const catsOf = type => S.categories.filter(c => c.type === type && c.id !== 'i_refund');
 
   // home: 맨 위에서 고른 계좌, way: 그 계좌에서 적는 방식 (ways.js)
   const side = t ? sideOf(t) : null;
@@ -699,24 +698,23 @@ function baseForm() {
 }
 
 /* 카테고리 */
-const byHandOrder = type => !!(S.settings.catMine || {})[type];
 PAGES.cats = () => {
   const block = (t, name) => {
     const xs = S.categories.filter(c => c.type === t), on = App.catMove === t;
     return `<div class="blk"><div class="between catb"><h2>${name}</h2><div>${on ? $t`<button class="lnk" data-act="catSort" data-v="${t}">많이 쓴 순서로</button><button class="lnk" data-act="catMove" data-v="">완료</button>` : $t`<button class="lnk" data-act="catMove" data-v="${t}">순서 바꾸기</button><button class="lnk" data-act="catNew" data-v="${t}">추가</button>`}</div></div>
-      ${on ? $t`<p class="hint" style="margin:0 0 8px">오른쪽 손잡이를 잡고 위아래로 옮겨 주세요. ${byHandOrder(t) ? $t('기록할 때도 이 순서로 나와요.') : $t('옮기지 않으면 기록할 때 많이 쓴 것부터 나와요.')}</p><div class="drag" data-type="${t}">${xs.map(c => $t`<div class="li mv" data-id="${esc(c.id)}">${Icon.chip(Icon.cat(c))}<span class="t">${esc(catName(c))}</span><button class="grip" aria-label="${esc(catName(c))} 옮기기, 위아래 화살표 키">${Icon.svg('grip', 24, 2.2)}</button></div>`).join('')}</div>` : xs.map(c => li('cat', `data-id="${esc(c.id)}"`, Icon.cat(c), esc(catName(c)), '')).join('')}</div>`;
+      ${on ? $t`<p class="hint" style="margin:0 0 8px">오른쪽 손잡이를 잡고 위아래로 옮겨 주세요. 기록할 때도 이 순서로 나와요.</p><div class="drag" data-type="${t}">${xs.map(c => $t`<div class="li mv" data-id="${esc(c.id)}">${Icon.chip(Icon.cat(c))}<span class="t">${esc(catName(c))}</span><button class="grip" aria-label="${esc(catName(c))} 옮기기, 위아래 화살표 키">${Icon.svg('grip', 24, 2.2)}</button></div>`).join('')}</div>` : xs.map(c => li('cat', `data-id="${esc(c.id)}"`, Icon.cat(c), esc(catName(c)), '')).join('')}</div>`;
   };
   return subTop($t('카테고리'), '', multi() ? bookName() : '') + block('expense', $t('지출')) + block('income', $t('수입'));
 };
 /* 끌어서 순서 바꾸기: 잡은 줄은 손가락을 따라가고, 이웃 줄의 가운데를 넘으면 이웃이 자리를 비킨다 */
-function setCatOrder(type, ids, mine = true) {
+function setCatOrder(type, ids) {
   const of = t => S.categories.filter(c => c.type === t), next = ids.map(id => Store.category(id)).filter(Boolean); if (next.length !== of(type).length) return;
   S.categories = [...(type === 'expense' ? next : of('expense')), ...(type === 'income' ? next : of('income')), ...S.categories.filter(c => !['expense', 'income'].includes(c.type))];
-  S.settings.catMine = { ...S.settings.catMine, [type]: mine }; Store.save(true);
+  S.settings.catMine = { ...S.settings.catMine, [type]: true }; Store.save(true);
 }
 function sortCats(type) {
   const n = {}, since = U.addDays(U.today(), -120); S.txs.forEach(t => { if (t.categoryId && t.date >= since) n[t.categoryId] = (n[t.categoryId] || 0) + 1; });
-  setCatOrder(type, S.categories.filter(c => c.type === type).map((c, i) => ({ id: c.id, i })).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.i - b.i).map(x => x.id), false); render(); savedToast($t('많이 쓴 순서로 맞췄어요'));
+  setCatOrder(type, S.categories.filter(c => c.type === type).map((c, i) => ({ id: c.id, i })).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.i - b.i).map(x => x.id)); render(); savedToast($t('많이 쓴 순서로 맞췄어요'));
 }
 const orderIn = box => U.$$('.mv', box).map(x => x.dataset.id);
 document.addEventListener('pointerdown', e => {

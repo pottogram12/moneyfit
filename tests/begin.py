@@ -85,5 +85,16 @@ with sync_playwright() as pw:
     setup(p,"const a=Store.addAccount({name:'통장',opening:900000});Store.addTx({date:'2027-03-20',accountId:a.id,amount:1000,categoryId:'c_food'})"); r=[]
     for k in ('c-indian','c-choco','p-moon','birch'): r.append(p.evaluate("k=>{S.settings.wood=k;boot();const e=document.querySelector('.tx .pic'),s=getComputedStyle(e);return [s.fill!=='none'&&s.fill!=='rgb(0, 0, 0)',s.fill!==getComputedStyle(e.parentNode).backgroundColor,Math.round(e.parentNode.getBoundingClientRect().width)]}",k))
     check('그림 안쪽을 테마 색으로 칠함',r==[[True,True,44]]*4,r); c.close()
+
+    # ---- 휴대폰 아래 막대: 열 때 처음 읽는 색이 지난번 테마의 색 (2.5.3)
+    c,p=ctx(); p.add_init_script("new MutationObserver((l,o)=>{const m=document.querySelector('meta[name=theme-color]');if(m){window.firstTop=m.content;o.disconnect()}}).observe(document,{childList:true,subtree:true})"); p.reload(); p.wait_for_timeout(400); a=p.evaluate("()=>firstTop")
+    setup(p,"Store.addAccount({name:'통장',opening:1000});S=Store.get();S.settings.wood='c-latte'"); p.evaluate("async()=>{Store.save(true);await Store.flush()}"); p.reload(); p.wait_for_timeout(400); r=p.evaluate("()=>[firstTop,document.querySelectorAll('meta[name=theme-color]').length,themeOf('c-latte')[2]]"); check('아래 막대 색이 테마를 따라감',a=='#F5E8D0' and r[0]==r[2] and r[1]==1,(a,r)); c.close()
+    # ---- 기록 창의 카테고리는 카테고리 화면과 같은 순서 (2.5.3)
+    c,p=ctx(); setup(p,"const a=Store.addAccount({name:'통장',opening:900000});for(let i=0;i<9;i++){Store.addTx({amount:1000,accountId:a.id,categoryId:'c_gift'});Store.addTx({kind:'income',amount:1000,accountId:a.id,categoryId:'i_int'})}"); r=[]
+    for k in ('expense','income'):
+        p.evaluate(f"()=>{{closeSheets();txForm({{kind:'{k}'}})}}"); more=p.locator('[data-c="__all"]')
+        if more.count(): more.click()
+        r.append(p.evaluate("k=>{const a=[...document.querySelectorAll('#f_cats [data-c]')].map(b=>b.dataset.c).filter(x=>!x.startsWith('__')),b=S.categories.filter(c=>c.type===k&&c.id!=='i_refund').map(c=>c.id);return [a.join()===b.join(),a.length,document.querySelector('#f_cats .on').dataset.c===b[0]]}",k))
+    check('지출과 수입 모두 카테고리 화면과 같은 순서',all(x[0] and x[2] and x[1]>5 for x in r),r); c.close()
     br.close()
 check('자바스크립트 오류 없음',not errs,errs[:3]); print(f'2.5.2 화면 {ok}개 통과, {bad}개 실패'); sys.exit(1 if bad else 0)
